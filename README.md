@@ -39,7 +39,10 @@ Zap, and Top Drawer all draw it.
 - **Shortcuts, spacers and dividers.** Pin a shortcut from the Shortcuts app and click
   it to run it, with no Automation permission. Space tiles out with full or half-size
   spacers, and hide divider lines if you only want the gap.
-- **Trash tile** — click to open, drop files to delete. Add more than one if you like.
+- **Trash tile** — click to open, drop files to delete, drop a disk to eject it. Add
+  more than one if you like.
+- **Spring-loaded folders.** Hold a dragged file over a folder tile and the folder opens
+  in Finder, following your spring-loading setting.
 - **Multi-monitor** aware.
 
 ### Getting the real Dock back

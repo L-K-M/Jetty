@@ -600,6 +600,13 @@ pairwise matrix unless a full cross-product is required for a release blocker.
   open it. Spacers and Small Spacers on all four edges, magnified and in the overflow
   state; Show divider lines off keeps the gap; right-click removes a divider or
   spacer; two Trash tiles both open, take drops and show full.
+- Trash drops and spring-loading: a USB stick, an SD card, a mounted disk image and a
+  network share dropped on the Trash eject (the stick and image disappear from Finder
+  and Disk Utility); a volume with an open file shows the alert; Macintosh HD beeps
+  and stays; files dropped with a volume still go to the Trash. A file dragged over a
+  folder tile opens it in Finder after the system delay, not when only passing over;
+  never with spring-loading off in System Settings; dropping before the delay still
+  pins as before.
 - Signed release: mount the DMG, inspect contents, verify Team ID, entitlements,
   notarization, and quarantine; update; normal quit restore; force-termination recovery.
 - Jetty Prime naming (display name only; the bundle is still Jetty.app): About, both

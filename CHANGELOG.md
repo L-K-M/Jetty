@@ -25,6 +25,12 @@
   shortcut tile bounces while it runs, and an error from the shortcut shows in
   an alert. Turn off Show divider lines in Settings ▸ Appearance to keep a
   divider's gap without its line. Right-click a divider or spacer to remove it.
+- Drop a disk, USB stick, disk image or network share on the Trash tile to
+  eject it, as in the macOS Dock. If it can't be ejected, for example because
+  an app is using it, an alert says why.
+- Spring-loaded folders: hold a dragged file over a folder tile and the folder
+  opens in Finder, so you can drop the file inside. This follows the
+  spring-loading setting in System Settings ▸ Accessibility ▸ Pointer Control.
 - Theme import also reads Invoque themes, and reads Zap themes through Livery
   0.2.0's shared theme reader. A Zap theme with a wrong-typed field, or one
   carrying only less common Zap keys, now imports instead of failing. A Zap or

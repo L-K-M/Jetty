@@ -341,6 +341,7 @@ struct DockView: View {
                 }
             },
             onDropURLs: { urls in model.onDropFiles?(tile, urls) },
+            onDropTargetChanged: { targeted in model.onDropHover?(tile, targeted) },
             contextActions: { model.onRequestContextActions?(tile) ?? [] },
             onContextMenuPresentationChanged: {
                 model.onContextMenuPresentationChanged?(anchor.displayUUID, $0)

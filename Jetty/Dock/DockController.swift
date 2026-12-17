@@ -41,6 +41,10 @@ final class DockController {
     private var launchObservations: [String: [NSKeyValueObservation]] = [:]
     /// The latest run of each shortcut tile, by backing item id (see `endShortcutBounce`).
     private var shortcutRuns: [UUID: UUID] = [:]
+    /// The folder tile a file drag is paused over, and its pending spring-open
+    /// (see `handleDropHover`).
+    private var springTileID: String?
+    private var springWork: DispatchWorkItem?
 
     /// Last-seen "structural" preference signatures, so a preference mutation only
     /// does the work it actually needs: pure-appearance tweaks (opacity/tint/corner/
@@ -441,6 +445,7 @@ final class DockController {
     private func wireModelCallbacks() {
         model.onOpenTile = { [weak self] tile in self?.open(tile) }
         model.onDropFiles = { [weak self] tile, urls in self?.handleDrop(urls, on: tile) }
+        model.onDropHover = { [weak self] tile, targeted in self?.handleDropHover(over: tile, targeted: targeted) }
         model.onRequestContextActions = { [weak self] tile in self?.contextActions(for: tile) ?? [] }
         model.onContextMenuPresentationChanged = { [weak self] displayUUID, presented in
             guard let self else { return }
@@ -981,11 +986,7 @@ final class DockController {
                 AppLauncher.open(urls, withApplicationAt: appURL)
             }
         case .trash:
-            if AppLauncher.moveToTrash(urls) > 0 {
-                // Our own action changed the Trash — resolve immediately rather
-                // than waiting on the vnode watch.
-                refreshTrashState()
-            }
+            dropOnTrash(urls)
         default:
             // Dropped on a non-app tile → pin the files to the dock, skipping any
             // already-pinned URL so a repeat drop doesn't create duplicate tiles.
@@ -993,6 +994,62 @@ final class DockController {
                 store.addItem(makePinnedItem(for: url))
             }
         }
+    }
+
+    /// Trashes dropped files and ejects dropped volumes, as the macOS Dock does. The
+    /// startup volume is refused with a beep.
+    private func dropOnTrash(_ urls: [URL]) {
+        let plan = TrashDrop.plan(for: urls, kind: VolumeEjector.kind(of:))
+        if plan.refused { NSSound.beep() }
+        for ejection in plan.eject {
+            VolumeEjector.eject(ejection) { [weak self] error in
+                if let error { self?.reportEjectFailure(error, volume: ejection.url) }
+            }
+        }
+        if AppLauncher.moveToTrash(plan.trash) > 0 {
+            // Our own action changed the Trash — resolve immediately rather
+            // than waiting on the vnode watch.
+            refreshTrashState()
+        }
+    }
+
+    private func reportEjectFailure(_ error: Error, volume: URL) {
+        let alert = NSAlert()
+        alert.messageText = "“\(FileManager.default.displayName(atPath: volume.path))” wasn’t ejected"
+        alert.informativeText = error.localizedDescription
+        alert.addButton(withTitle: "OK")
+        NSApp.activate(ignoringOtherApps: true)
+        alert.runModal()
+    }
+
+    /// A file drag entered or left a tile. Pausing on a folder tile opens the folder
+    /// in Finder after the system's spring-loading delay (`SpringLoading`), so the
+    /// drag can go on into it, as in the macOS Dock.
+    private func handleDropHover(over tile: DockTile, targeted: Bool) {
+        guard targeted else {
+            // Leaving one tile can be reported after entering the next, so only a
+            // spring pending for this tile is cancelled.
+            if springTileID == tile.id { cancelSpring() }
+            return
+        }
+        cancelSpring()
+        guard tile.kind == .folder, let delay = SpringLoading.delay(in: .standard) else { return }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.springWork = nil
+            self.springTileID = nil
+            self.folderStack.close()
+            self.openItem(tile)
+        }
+        springWork = work
+        springTileID = tile.id
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
+    private func cancelSpring() {
+        springWork?.cancel()
+        springWork = nil
+        springTileID = nil
     }
 
     private func makePinnedItem(for url: URL) -> DockItem {

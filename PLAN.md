@@ -376,6 +376,8 @@ computed by `DockModel` from `DockDocument` + `RunningAppsModel`. Running apps s
 | Right-click an app tile | Edge-aware synthesized menu: Show, Hide, Quit, Force Quit, Keep in Dock, Show in Finder | `NSRunningApplication`/`NSWorkspace` (none) |
 | Drag tiles | Reorder; drag out to remove | (none) |
 | Click the Trash tile | Open Trash; **drop** files to delete; menu → Empty Trash | `FileManager`/`NSWorkspace` (none) |
+| Drop a volume on the Trash | Eject it (removable media and disk images take the disk with them; a share or a fixed disk's partition is only unmounted); never the startup volume; failure → alert | pure `TrashDrop` plan + `FileManager.unmountVolume` (none) |
+| Pause a file drag over a folder tile | Spring-load: open the folder in Finder after the system delay (`com.apple.springing.*`, read by the pure `SpringLoading`) | `NSWorkspace` (none) |
 | Click a shortcut tile | Run the shortcut in the background (the tile bounces until it ends; an error shows in an alert); ⌘-click opens it in Shortcuts | `/usr/bin/shortcuts run <identifier>` (none; no Automation) |
 | Hover a tile | Running app → window peek (names, or live thumbnails); folder → contents stack; optional name label | (thumbnails: Screen Recording) |
 | Click the Jetty Menu tile / hotkey | Open the Start-menu launcher | (none; power cmds: Automation) |

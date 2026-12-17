@@ -77,6 +77,8 @@ final class DockModel: ObservableObject {
     // Interaction callbacks, wired by the DockController.
     var onOpenTile: ((DockTile) -> Void)?
     var onDropFiles: ((DockTile, [URL]) -> Void)?
+    /// A file drag entered (true) or left (false) a tile; drives spring-loaded folders.
+    var onDropHover: ((DockTile, Bool) -> Void)?
     /// Builds the synthesized right-click menu for a tile (see PLAN.md §7).
     var onRequestContextActions: ((DockTile) -> [DockContextAction])?
     /// Holds auto-hide while a native context menu is tracking outside the dock panel.

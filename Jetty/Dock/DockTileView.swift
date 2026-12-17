@@ -34,6 +34,8 @@ struct DockTileView: View {
     var onTap: () -> Void
     var onHoverChanged: (Bool) -> Void
     var onDropURLs: ([URL]) -> Void
+    /// A file drag entered or left the tile (whether or not it takes the drop).
+    var onDropTargetChanged: (Bool) -> Void = { _ in }
     var contextActions: () -> [DockContextAction]
     var onContextMenuPresentationChanged: (Bool) -> Void
 
@@ -100,6 +102,7 @@ struct DockTileView: View {
             .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: isDropTargeted)
             .onAppear { launchStart = showsLaunch ? Date() : nil }
             .onChange(of: showsLaunch) { launching in launchStart = launching ? Date() : nil }
+            .onChange(of: isDropTargeted) { targeted in onDropTargetChanged(targeted) }
     }
 
     /// The icon (or widget) with its magnification scale, indicator, and label. The

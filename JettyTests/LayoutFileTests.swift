@@ -48,6 +48,20 @@ final class LayoutFileTests: XCTestCase {
         XCTAssertEqual(items[2].url, URL(string: "https://example.com"))
     }
 
+    /// A pinned folder renamed in Finder keeps working through its bookmark while its
+    /// stored path goes stale, so export writes where the item is now.
+    func testExportWritesWhereAnItemIsNow() {
+        let now = URL(fileURLWithPath: "/Users/alice/Projects/Bar", isDirectory: true)
+        let moved = LayoutFile(items: [folder("/Users/alice/Projects/Foo")], homeDirectory: "/Users/alice",
+                               currentURL: { _ in now })
+        XCTAssertEqual(moved.items.first?.url, now)
+
+        let unknown = LayoutFile(items: [folder("/Users/alice/Projects/Foo")], homeDirectory: "/Users/alice",
+                                 currentURL: { _ in nil })
+        XCTAssertEqual(unknown.items.first?.url?.path, "/Users/alice/Projects/Foo",
+                       "without a current location the stored one is kept")
+    }
+
     func testOtherJSONIsNotALayout() throws {
         let dockJSON = try JSONEncoder().encode(DockDocument(items: [folder("/tmp")]))
         XCTAssertThrowsError(try LayoutFile.read(dockJSON)) { error in

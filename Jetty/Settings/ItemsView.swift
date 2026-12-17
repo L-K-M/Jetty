@@ -364,8 +364,11 @@ struct ItemsView: View {
         panel.allowedContentTypes = [.json]
         panel.nameFieldStringValue = "Jetty Prime Layout.json"
         guard panel.runModal() == .OK, let url = panel.url else { return }
+        // Write where each item is now: its bookmark follows a moved file, but the
+        // stored path only catches up when the tile is next used.
         let file = LayoutFile(items: store.items,
-                              homeDirectory: FileManager.default.homeDirectoryForCurrentUser.path)
+                              homeDirectory: FileManager.default.homeDirectoryForCurrentUser.path,
+                              currentURL: { BookmarkResolver.resolve($0)?.url })
         do {
             try file.encoded().write(to: url, options: .atomic)
         } catch {

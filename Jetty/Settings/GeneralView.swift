@@ -132,7 +132,6 @@ struct GeneralView: View {
         .formStyle(.grouped)
     }
 
-    @ViewBuilder
     /// Picks apps that never get a tile just for running.
     private func excludeApps() {
         let panel = NSOpenPanel()
@@ -155,6 +154,7 @@ struct GeneralView: View {
         return name.hasSuffix(".app") ? String(name.dropLast(4)) : name
     }
 
+    @ViewBuilder
     private func hotkeyRow(_ title: String, binding: Binding<HotkeyBinding>) -> some View {
         hotkeyControls(title, binding: binding)
         // A shortcut saved by an older Jetty may be one the current rule refuses

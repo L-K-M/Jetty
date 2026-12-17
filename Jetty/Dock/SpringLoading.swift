@@ -3,7 +3,7 @@ import Foundation
 /// The system's spring-loading setting (System Settings ▸ Accessibility ▸ Pointer
 /// Control): whether a folder opens when a drag pauses over it, and after how long.
 /// A folder tile springs open in Finder the same way, so a drag can carry on into
-/// the folder. Pure apart from the defaults it is handed, so it is unit-tested.
+/// the folder. `delay(enabled:storedDelay:)` is pure and unit-tested.
 enum SpringLoading {
 
     /// Global-domain keys the setting is stored under. Both are absent until the
@@ -25,10 +25,17 @@ enum SpringLoading {
         // `bool`/`double(forKey:)` read the stored number whatever its width
         // (`defaults write -g … -float`); the presence checks keep "never set" apart
         // from "set to off" or "set to zero".
-        if defaults.object(forKey: enabledKey) != nil, !defaults.bool(forKey: enabledKey) { return nil }
-        guard defaults.object(forKey: delayKey) != nil else { return fallbackDelay }
-        let value = defaults.double(forKey: delayKey)
-        guard value.isFinite else { return fallbackDelay }
+        let enabled = defaults.object(forKey: enabledKey) == nil ? nil : defaults.bool(forKey: enabledKey)
+        let stored = defaults.object(forKey: delayKey) == nil ? nil : defaults.double(forKey: delayKey)
+        return delay(enabled: enabled, storedDelay: stored)
+    }
+
+    /// What the stored setting means; nil arguments were never set. Kept apart from
+    /// `delay(in:)` so tests don't depend on the Mac's own setting: on macOS every
+    /// defaults suite also searches the global domain.
+    static func delay(enabled: Bool?, storedDelay: Double?) -> TimeInterval? {
+        if enabled == false { return nil }
+        guard let value = storedDelay, value.isFinite else { return fallbackDelay }
         return min(max(value, 0), maximumDelay)
     }
 }

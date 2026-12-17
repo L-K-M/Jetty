@@ -131,6 +131,12 @@ Remaining:
 - Explain denied Finder Automation and restore prior focus on success, cancel, or error.
 - Publish state for the accessibility work tracked in H7 (e.g. "N items" when the
   probe is readable; the icon itself no longer carries state information).
+- Dropping one volume of a multi-volume external disk on the Trash ejects the whole
+  disk, unmounting the other volumes without asking (`VolumeEjector`: ejectable or
+  removable media get `.allPartitionsAndEjectDisk`). Finder asks whether to eject
+  only that volume or all of them. Finding the sibling volumes needs DiskArbitration
+  (`DADiskCopyWholeDisk`); a busy sibling makes the whole eject fail with an alert, so
+  nothing is lost meanwhile.
 
 Add dependency-injected watcher, volume, probe, partial-move, permission, and
 event-to-scan-count tests. Device-test home and external Trash, vnode replacement, mount/unmount,

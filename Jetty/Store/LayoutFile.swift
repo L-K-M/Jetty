@@ -23,10 +23,14 @@ struct LayoutFile: Codable, Equatable {
         case notALayout
     }
 
-    init(items: [DockItem], homeDirectory: String) {
+    /// `currentURL` says where an item is now. A stored path goes stale when a
+    /// pinned file moves (the bookmark follows it), and the bookmark isn't exported,
+    /// so the caller resolves it; nil keeps the stored path.
+    init(items: [DockItem], homeDirectory: String, currentURL: (DockItem) -> URL? = { $0.url }) {
         format = Self.formatName
         self.items = items.map { item in
             var copy = item
+            if let url = currentURL(item) { copy.url = url }
             copy.bookmark = nil
             return copy
         }

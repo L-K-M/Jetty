@@ -35,6 +35,9 @@ enum DockItemKind: String, Codable {
     case pomodoro
     case weather
     case nowPlaying
+    // Runtime only: tiles Jetty Prime adds by itself. No dock document stores these.
+    /// A minimized window (Settings ▸ Permissions ▸ Minimized windows).
+    case minimizedWindow
 }
 
 extension DockItemKind {

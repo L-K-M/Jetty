@@ -49,6 +49,8 @@ Zap, and Top Drawer all draw it.
   choose Hide All Docks in the menu bar to keep it hidden until you want it back.
   Shortcuts actions can hide, show and toggle the docks, and the dock can stay hidden
   while you play a game full screen (Game Mode).
+- **Minimized windows** (opt-in) get their own tiles, with a picture of each window,
+  as in the macOS Dock.
 - **Running apps your way.** Sort the running apps you haven't pinned by the order you
   opened them or by name, and leave out the ones you never want to see.
 - **A Dock icon if you want one.** Jetty Prime runs from the menu bar; turn on its
@@ -114,7 +116,8 @@ framework — it stays local, is never transmitted, and fails closed (shows a pl
 glyph) if the framework is unavailable. **Hover window previews** (opt-in) show an app's
 windows when you hover its tile: the default **Window names** mode needs nothing;
 **Live thumbnails** ask for **Screen Recording**, and click-to-raise / minimize a
-specific window asks for **Accessibility**. Accessibility also enables best-effort Not
+specific window asks for **Accessibility**. **Minimized windows** (opt-in) need
+Accessibility to find the windows, and Screen Recording for their pictures. Accessibility also enables best-effort Not
 Responding badges; Force Quit itself needs no permission. Jetty Prime works fully without either.
 
 ## Distribution

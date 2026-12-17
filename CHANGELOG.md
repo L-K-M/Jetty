@@ -38,6 +38,12 @@
 - Hold Shift while moving the pointer to the edge to keep the dock hidden, for
   example while selecting text near the edge. Turn this off in Settings ▸
   General.
+- Minimized windows can show in the dock (Settings ▸ Permissions ▸ Minimized
+  windows), each as a tile before the Trash, as in the macOS Dock. Click one to
+  restore it, ⌥-click to restore all of that app's windows and ⌥⌘-click to
+  restore every one. It needs Accessibility; with Screen Recording too, the
+  tile shows a picture of the window. Jetty Prime doesn't intercept ⌘M, so
+  macOS still animates minimizing toward its hidden Dock.
 - Reserve space for the dock (Settings ▸ General ▸ System Dock), so windows
   stay clear of it as they do of the macOS Dock. macOS doesn't let apps reserve
   space, so Jetty Prime shows the macOS Dock on the same edge as the dock on

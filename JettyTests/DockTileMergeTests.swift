@@ -12,6 +12,39 @@ final class DockTileMergeTests: XCTestCase {
         DockItem(kind: .application, displayName: "Finder", bundleIdentifier: "com.apple.finder")
     }
 
+    private func window(_ id: UInt32, title: String = "Report.pages", app: String = "Pages") -> MinimizedWindowInfo {
+        MinimizedWindowInfo(windowID: id, pid: 42, bundleIdentifier: "com.apple.iWork.Pages",
+                            appName: app, title: title)
+    }
+
+    func testMinimizedWindowsComeBeforeATrailingTrash() {
+        let pinned = [finderItem(), DockItem(kind: .trash, displayName: "Trash")]
+        let slots = DockTileMerge.makeSlots(pinned: pinned, running: [], showRunningApps: true,
+                                            minimizedWindows: [window(7), window(9, title: "")],
+                                            isTrashURL: { _ in false })
+        XCTAssertEqual(slots.map { $0.tiles.first?.kind }, [.application, .minimizedWindow, .minimizedWindow, .trash])
+        let first = slots[1].tiles[0]
+        XCTAssertEqual(first.id, "window:7")
+        XCTAssertEqual(first.windowID, 7)
+        XCTAssertEqual(first.pid, 42)
+        XCTAssertEqual(first.displayName, "Report.pages")
+        XCTAssertEqual(slots[2].tiles[0].displayName, "Pages", "an untitled window shows its app's name")
+        XCTAssertFalse(slots[1].isReorderable)
+    }
+
+    func testMinimizedWindowsGoLastWithoutATrailingTrash() {
+        let pinned = [DockItem(kind: .trash, displayName: "Trash"), finderItem()]
+        let tiles = DockTileMerge.makeTiles(pinned: pinned, running: [], showRunningApps: true,
+                                            minimizedWindows: [window(7)], isTrashURL: { _ in false })
+        XCTAssertEqual(tiles.map(\.kind), [.trash, .application, .minimizedWindow])
+    }
+
+    func testARepeatedMinimizedWindowShowsOnce() {
+        let tiles = DockTileMerge.makeTiles(pinned: [], running: [], showRunningApps: true,
+                                            minimizedWindows: [window(7), window(7)], isTrashURL: { _ in false })
+        XCTAssertEqual(tiles.map(\.id), ["window:7"])
+    }
+
     func testRunningAppMergesIntoPinnedTile() {
         let pinned = [finderItem()]
         let running = [RunningAppInfo(bundleIdentifier: "com.apple.finder", name: "Finder", isActive: true, pid: 1)]

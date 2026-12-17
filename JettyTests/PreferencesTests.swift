@@ -251,6 +251,14 @@ final class PreferencesTests: XCTestCase {
         XCTAssertEqual(b.excludedRunningApps, ["com.apple.Music"])
     }
 
+    func testMinimizedWindowsAreOffByDefaultAndPersist() {
+        let defaults = freshDefaults()
+        let a = Preferences(defaults: defaults)
+        XCTAssertFalse(a.showMinimizedWindows)
+        a.showMinimizedWindows = true
+        XCTAssertTrue(Preferences(defaults: defaults).showMinimizedWindows)
+    }
+
     func testReserveSpaceIsOffByDefaultAndPersists() {
         let defaults = freshDefaults()
         let a = Preferences(defaults: defaults)

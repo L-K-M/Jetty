@@ -75,6 +75,24 @@ enum WindowThumbnailer {
         return result
     }
 
+    /// Pictures of windows that may be off screen, such as minimized ones, for their
+    /// dock tiles. Empty without Screen Recording, which this never asks for (the
+    /// check doesn't prompt), and before macOS 14.
+    static func images(forWindowIDs ids: [CGWindowID]) async -> [CGWindowID: CGImage] {
+        guard !ids.isEmpty, CGPreflightScreenCaptureAccess() else { return [:] }
+        guard #available(macOS 14, *) else { return [:] }
+        guard let content = try? await SCShareableContent.excludingDesktopWindows(
+            false, onScreenWindowsOnly: false) else { return [:] }
+        let byID = Dictionary(content.windows.map { ($0.windowID, $0) }, uniquingKeysWith: { first, _ in first })
+        var result: [CGWindowID: CGImage] = [:]
+        for id in ids {
+            guard !Task.isCancelled else { break }
+            guard let scWindow = byID[id], let image = await capture(scWindow) else { continue }
+            result[id] = image
+        }
+        return result
+    }
+
     @available(macOS 14, *)
     private static func capture(_ scWindow: SCWindow) async -> CGImage? {
         let filter = SCContentFilter(desktopIndependentWindow: scWindow)
@@ -108,6 +126,42 @@ enum WindowActions {
         AXUIElementSetAttributeValue(axWindow, kAXMinimizedAttribute as CFString, kCFBooleanTrue)
     }
 
+    /// Restores a minimized window and brings its app forward. Without Accessibility
+    /// it can only bring the app forward.
+    static func unminimize(windowID: CGWindowID, pid: pid_t) {
+        if let axWindow = axWindow(id: windowID, pid: pid) {
+            AXUIElementSetAttributeValue(axWindow, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
+            AXUIElementPerformAction(axWindow, kAXRaiseAction as CFString)
+        }
+        if let running = NSRunningApplication(processIdentifier: pid) { AppLauncher.activate(running) }
+    }
+
+    /// An app's minimized windows, with their ids and titles, through Accessibility.
+    /// Empty without Accessibility, or when the window-id lookup is unavailable.
+    /// Safe to call off the main thread.
+    static func minimizedWindows(forPID pid: pid_t) -> [(id: CGWindowID, title: String)] {
+        guard AXIsProcessTrusted(), let getWindow = Self.getWindowFn else { return [] }
+        let app = AXUIElementCreateApplication(pid)
+        // Same bound as `titles(forPID:)`: a hung app must not stall the whole scan.
+        AXUIElementSetMessagingTimeout(app, 0.5)
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value) == .success,
+              let axWindows = value as? [AXUIElement] else { return [] }
+        var result: [(id: CGWindowID, title: String)] = []
+        for ax in axWindows {
+            var minimized: CFTypeRef?
+            guard AXUIElementCopyAttributeValue(ax, kAXMinimizedAttribute as CFString, &minimized) == .success,
+                  (minimized as? Bool) == true else { continue }
+            var wid = CGWindowID(0)
+            guard getWindow(ax, &wid) == .success, wid != 0 else { continue }
+            var titleValue: CFTypeRef?
+            let title = AXUIElementCopyAttributeValue(ax, kAXTitleAttribute as CFString, &titleValue) == .success
+                ? (titleValue as? String) ?? "" : ""
+            result.append((id: wid, title: title))
+        }
+        return result
+    }
+
     /// Window titles keyed by `CGWindowID` via Accessibility (empty without AX trust).
     /// Lets the names view show real titles without Screen Recording.
     static func titles(forPID pid: pid_t) -> [CGWindowID: String] {
@@ -136,8 +190,12 @@ enum WindowActions {
 
     /// The AX window element whose CGWindowID matches, or nil (no AX trust / no match).
     private static func axWindow(for window: AppWindow) -> AXUIElement? {
+        axWindow(id: window.id, pid: window.pid)
+    }
+
+    private static func axWindow(id windowID: CGWindowID, pid: pid_t) -> AXUIElement? {
         guard AXIsProcessTrusted(), let getWindow = Self.getWindowFn else { return nil }
-        let app = AXUIElementCreateApplication(window.pid)
+        let app = AXUIElementCreateApplication(pid)
         // Same 0.5 s bound as `titles(forPID:)` — a hung target must not freeze the UI.
         AXUIElementSetMessagingTimeout(app, 0.5)
         var value: CFTypeRef?
@@ -145,7 +203,7 @@ enum WindowActions {
               let axWindows = value as? [AXUIElement] else { return nil }
         for ax in axWindows {
             var wid = CGWindowID(0)
-            if getWindow(ax, &wid) == .success, wid == window.id { return ax }
+            if getWindow(ax, &wid) == .success, wid == windowID { return ax }
         }
         return nil
     }

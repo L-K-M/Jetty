@@ -676,7 +676,8 @@ Jetty/
 │   │   ├── MediaRemoteBridge.m       # dlopen-based, fails closed; legacy C API + 15.4+ controller
 │   │   └── Jetty-Bridging-Header.h   # exposes the bridge to Swift
 │   ├── Windows/
-│   │   ├── AppWindows.swift          # window list via CGWindowList (no permission); AX titles + raise/minimize
+│   │   ├── AppWindows.swift          # window list via CGWindowList (no permission); AX titles + raise/minimize/restore
+│   │   ├── MinimizedWindowsModel.swift # opt-in minimized-window tiles: AX list + AXObserver + 20 s re-read
 │   │   ├── WindowPeek.swift          # peek model + SwiftUI content; live thumbnails need Screen Recording
 │   │   └── WindowPeekController.swift # non-activating hover popover panel
 │   ├── Menu/

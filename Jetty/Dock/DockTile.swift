@@ -31,6 +31,8 @@ struct DockTile: Identifiable {
     /// For `.shortcut` tiles, the shortcut to run (see `DockItem.shortcutName`).
     var shortcutName: String? = nil
     var shortcutIdentifier: String? = nil
+    /// The window a `.minimizedWindow` tile stands for (`CGWindowID`).
+    var windowID: UInt32? = nil
 
     #if canImport(AppKit)
     /// Resolved lazily by `DockModel`; the pure merge leaves it nil.
@@ -44,6 +46,9 @@ struct DockTile: Identifiable {
     /// renderer to hand an image to. The default below is what lets the portable
     /// merge construct a tile without naming the field.
     var icon: NSImage? = nil
+    /// A `.minimizedWindow` tile's picture of the window, when Screen Recording allows
+    /// one; `icon` is then the app's icon, drawn as a badge.
+    var thumbnail: NSImage? = nil
     #endif
 
     /// Icon-cache key: the tile id plus the custom-icon path, so changing (or

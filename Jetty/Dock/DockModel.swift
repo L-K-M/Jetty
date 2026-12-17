@@ -176,10 +176,12 @@ final class DockModel: ObservableObject {
     /// Rebuilds `slots`/`tiles` from the current pinned items + running apps and
     /// resolves icons (cached, bounded — BUG-8).
     func rebuild(pinned: [DockItem], running: [RunningAppInfo], showRunningApps: Bool,
-                 runningFilter: RunningAppsFilter = RunningAppsFilter()) {
+                 runningFilter: RunningAppsFilter = RunningAppsFilter(),
+                 minimizedWindows: [MinimizedWindowInfo] = [],
+                 windowThumbnails: [UInt32: NSImage] = [:]) {
         let now = Date().timeIntervalSinceReferenceDate
         let built = DockTileMerge.makeSlots(pinned: pinned, running: running, showRunningApps: showRunningApps,
-                                            runningFilter: runningFilter)
+                                            runningFilter: runningFilter, minimizedWindows: minimizedWindows)
         slots = built.map { slot in
             DockSlot(id: slot.id, itemID: slot.itemID,
                       tiles: slot.tiles.map { tile in
@@ -192,6 +194,7 @@ final class DockModel: ObservableObject {
                           } else {
                               t.icon = icon(for: tile, now: now)
                           }
+                          t.thumbnail = tile.windowID.flatMap { windowThumbnails[$0] }
                           return t
                       },
                      isRunningGroup: slot.isRunningGroup)
@@ -231,6 +234,15 @@ final class DockModel: ObservableObject {
                       let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
                 image = JettyIcons.shared.icon(for: target(for: tile, url: url))
                     ?? NSWorkspace.shared.icon(forFile: url.path)
+            }
+        case .minimizedWindow:
+            // The window's app: a badge on the thumbnail, or the picture itself
+            // without Screen Recording.
+            if let url = appURL(forBundleID: tile.bundleIdentifier) {
+                image = JettyIcons.shared.icon(for: .application(bundleURL: url, bundleIdentifier: tile.bundleIdentifier))
+                    ?? NSWorkspace.shared.icon(forFile: url.path)
+            } else if let pid = tile.pid {
+                image = NSRunningApplication(processIdentifier: pid)?.icon
             }
         case .shortcut:
             // The Shortcuts app's own icon: a shortcut's glyph and colour aren't

@@ -636,6 +636,14 @@ pairwise matrix unless a full cross-product is required for a release blocker.
   imported folder in Finder keeps its tile working (fresh bookmark); a theme or
   `dock.json` is refused as not a layout; Cancel changes nothing; a layout edited to
   hold an unknown item kind says how many items are left out.
+- Minimized windows: with Accessibility, ⌘M, the yellow button and Window ▸ Minimize
+  each add a tile before a trailing Trash within a moment, with the window's picture
+  when Screen Recording is granted and the app's icon with a window badge otherwise;
+  no Screen Recording prompt appears. Click restores and raises that window,
+  ⌥-click restores the app's windows, ⌥⌘-click restores all; restoring from the app
+  (Window menu) removes the tile. Quitting an app removes its tiles; tiles keep their
+  order across rescans. Without Accessibility, no tiles and no prompt. Turning the
+  option off removes them at once.
 - Reserve space (dock at the bottom, left and right of the main display): the macOS
   Dock comes back once at Jetty Prime's edge and icon size, maximized and zoomed
   windows stop at the dock, the dock stays shown in the strip with the band covering

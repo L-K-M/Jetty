@@ -158,6 +158,7 @@ struct DockTileView: View {
         case .nowPlaying: return "Now playing"
         case .jettyMenu: return "Jetty Menu"
         case .trash: return "Trash"
+        case .minimizedWindow: return "Minimized window: \(tile.displayName)"
         default: return tile.displayName.isEmpty ? "Dock item" : tile.displayName
         }
     }
@@ -280,8 +281,36 @@ struct DockTileView: View {
             Image(systemName: JettyMenuGlyph.resolved(preferences.jettyMenuSymbol))
                 .resizable().scaledToFit().padding(baseSize * 0.18)
                 .foregroundStyle(preferences.glyphColor)
+        case .minimizedWindow:
+            minimizedWindowImage
         default:
             iconImage
+        }
+    }
+
+    /// A minimized window, as in the macOS Dock: a picture of the window with its app's
+    /// icon in the corner. Without Screen Recording, the app's icon with a window badge.
+    @ViewBuilder
+    private var minimizedWindowImage: some View {
+        let badge = baseSize * 0.42
+        if let thumbnail = tile.thumbnail {
+            Image(nsImage: thumbnail).resizable().scaledToFit()
+                .padding(baseSize * 0.08)
+                .shadow(color: .black.opacity(0.3), radius: 1.5, y: 1)
+                .overlay(alignment: .bottomTrailing) {
+                    if let icon = tile.icon {
+                        Image(nsImage: icon).resizable().scaledToFit().frame(width: badge, height: badge)
+                    }
+                }
+        } else {
+            iconImage
+                .overlay(alignment: .bottomTrailing) {
+                    Image(systemName: "macwindow")
+                        .resizable().scaledToFit()
+                        .frame(width: badge * 0.6, height: badge * 0.6)
+                        .padding(3)
+                        .background(Circle().fill(.regularMaterial))
+                }
         }
     }
 

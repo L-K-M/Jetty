@@ -58,6 +58,7 @@ final class Preferences: ObservableObject {
         static let bounceWhileLaunching = true
         static let showDividerLines = true
         static let windowPreviewMode = WindowPreviewMode.names
+        static let showMinimizedWindows = false
         // Position
         static let edge = DockEdge.bottom
         static let alignment = DockAlignment.center
@@ -142,6 +143,7 @@ final class Preferences: ObservableObject {
         static let bounceWhileLaunching = "bounceWhileLaunching"
         static let showDividerLines = "showDividerLines"
         static let windowPreviewMode = "windowPreviewMode"
+        static let showMinimizedWindows = "showMinimizedWindows"
         static let edge = "edge"
         static let alignment = "alignment"
         static let offset = "offset"
@@ -220,6 +222,9 @@ final class Preferences: ObservableObject {
     /// Off: dividers keep their gap but draw no line (Appearance ▸ Show divider lines).
     @Published var showDividerLines: Bool { didSet { defaults.set(showDividerLines, forKey: Key.showDividerLines) } }
     @Published var windowPreviewMode: WindowPreviewMode { didSet { defaults.set(windowPreviewMode.rawValue, forKey: Key.windowPreviewMode) } }
+    /// Shows each minimized window as a tile at the end of the dock (needs
+    /// Accessibility; thumbnails need Screen Recording).
+    @Published var showMinimizedWindows: Bool { didSet { defaults.set(showMinimizedWindows, forKey: Key.showMinimizedWindows) } }
 
     // MARK: Position
 
@@ -361,6 +366,7 @@ final class Preferences: ObservableObject {
         bounceWhileLaunching = bool(Key.bounceWhileLaunching, d.bounceWhileLaunching)
         showDividerLines = bool(Key.showDividerLines, d.showDividerLines)
         windowPreviewMode = WindowPreviewMode(rawValue: string(Key.windowPreviewMode, d.windowPreviewMode.rawValue)) ?? d.windowPreviewMode
+        showMinimizedWindows = bool(Key.showMinimizedWindows, d.showMinimizedWindows)
 
         edge = DockEdge(rawValue: string(Key.edge, d.edge.rawValue)) ?? d.edge
         alignment = DockAlignment(rawValue: string(Key.alignment, d.alignment.rawValue)) ?? d.alignment

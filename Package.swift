@@ -122,6 +122,7 @@ let package = Package(
                 "Apps/TrashLocations.swift",
                 "Apps/ShortcutsCLI.swift",
                 "Apps/GameModeHeuristic.swift",
+                "Apps/MinimizedWindowInfo.swift",
                 "Apps/TrashDrop.swift",
                 "Dock/SpringLoading.swift",
                 "Common/ObservationCompat.swift",

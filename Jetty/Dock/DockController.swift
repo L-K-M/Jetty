@@ -23,6 +23,7 @@ final class DockController {
     private let trashMonitor = TrashMonitor()
     private let responsivenessMonitor = AppResponsivenessMonitor()
     private let gameModeMonitor = GameModeMonitor()
+    private let minimizedWindows = MinimizedWindowsModel()
     private let reservedSpaceBand = ReservedSpaceBand()
     /// Rechecks Reserve space while it's on (see `updateReservation`).
     private var reservationTimer: Timer?
@@ -97,6 +98,7 @@ final class DockController {
         configureTrashMonitoring()
         configureResponsivenessMonitoring()
         configureGameModeMonitoring()
+        configureMinimizedWindows()
         observe()   // install volume/wake observers before the initial Trash arm/scan
         rebuildModel()
         reconcilePanels()
@@ -121,6 +123,8 @@ final class DockController {
         model.setUnresponsivePIDs([])
         gameModeMonitor.onChange = nil
         gameModeMonitor.stop()
+        minimizedWindows.onChange = nil
+        minimizedWindows.stop()
         LiveSystemStats.shared.setRunning(false)
         peekWork?.cancel(); peekWork = nil
         windowPeek.hide()
@@ -230,6 +234,7 @@ final class DockController {
     private func applyPreferenceChange() {
         applyDockIconPreference()
         configureGameModeMonitoring()
+        configureMinimizedWindows()
 
         // The system-Dock management toggle and Reserve space (cheap, always checked).
         applySystemDockPreference()
@@ -268,7 +273,8 @@ final class DockController {
                         String(p.inset)].joined(separator: "|"),
             model: [String(p.showRunningApps), p.trashIconStyle.rawValue, String(p.trashNeverLooksFull),
                     p.runningAppsOrder.rawValue,
-                    p.excludedRunningApps.joined(separator: ",")].joined(separator: "|"),
+                    p.excludedRunningApps.joined(separator: ","),
+                    String(p.showMinimizedWindows)].joined(separator: "|"),
             layout: [String(p.iconSize), String(p.tileSpacing), String(p.magnificationEnabled),
                      String(p.magnification), String(p.autoHide), p.revealTrigger.rawValue,
                      // The face style/zoom, hover labels and the launch bounce all
@@ -287,10 +293,13 @@ final class DockController {
         updateTrashMonitoring()
         model.setTrashIconStyle(preferences.trashIconStyle)
         model.setTrashShowsFull(!preferences.trashNeverLooksFull)
+        let showsMinimized = preferences.showMinimizedWindows
         model.rebuild(pinned: store.items, running: runningApps.apps,
                       showRunningApps: preferences.showRunningApps,
                       runningFilter: RunningAppsFilter(excludedBundleIDs: Set(preferences.excludedRunningApps),
-                                                       order: preferences.runningAppsOrder))
+                                                       order: preferences.runningAppsOrder),
+                      minimizedWindows: showsMinimized ? minimizedWindows.windows : [],
+                      windowThumbnails: showsMinimized ? minimizedWindows.thumbnails : [:])
         relayoutPanels()
         updateLiveStats()
     }
@@ -779,6 +788,8 @@ final class DockController {
         case .jettyMenu:
             openJettyMenu(from: tile)
             return   // don't hide the dock; the menu is its own panel
+        case .minimizedWindow:
+            restoreMinimizedWindows(from: tile, modifiers: modifiers)
         case .separator, .spacer, .smallSpacer, .runningApps:
             return
         }
@@ -1219,6 +1230,15 @@ final class DockController {
             actions.append(DockContextAction(title: "Reset") { PomodoroTimer.shared.reset() })
         case .jettyMenu:
             actions.append(DockContextAction(title: "Open Jetty Menu") { [weak self] in self?.openJettyMenu(from: tile) })
+        case .minimizedWindow:
+            actions.append(DockContextAction(title: "Restore Window") { [weak self] in
+                self?.restoreMinimizedWindows(from: tile, modifiers: [])
+            })
+            if let pid = tile.pid, minimizedWindows.windows.filter({ $0.pid == pid }).count > 1 {
+                actions.append(DockContextAction(title: "Restore All Windows of This App") { [weak self] in
+                    self?.restoreMinimizedWindows(from: tile, modifiers: [.option])
+                })
+            }
         case .separator, .spacer, .smallSpacer:
             // Spacers draw nothing and a divider can hide its line, so the dock
             // offers a way to remove one without a trip to Settings.
@@ -1483,6 +1503,41 @@ final class DockController {
         reservationTimer?.invalidate(); reservationTimer = nil
         panels.values.forEach { $0.reservedLayoutFrame = nil }
         reservedSpaceBand.hide()
+    }
+
+    // MARK: Minimized windows
+
+    /// Show minimized windows (Settings ▸ Permissions): runs the model only while it's
+    /// on. Each change rebuilds the tiles.
+    private func configureMinimizedWindows() {
+        guard preferences.showMinimizedWindows else {
+            minimizedWindows.stop()
+            return
+        }
+        guard !minimizedWindows.isRunning else { return }
+        minimizedWindows.onChange = { [weak self] in self?.rebuildModel() }
+        minimizedWindows.start()
+    }
+
+    /// A click restores the window; ⌥-click restores all of its app's minimized
+    /// windows and ⌥⌘-click every minimized window, as in Jetty Pro.
+    private func restoreMinimizedWindows(from tile: DockTile, modifiers: ClickModifiers) {
+        guard let windowID = tile.windowID, let pid = tile.pid else { return }
+        let targets: [MinimizedWindowInfo]
+        if modifiers.contains(.option) && modifiers.contains(.command) {
+            targets = minimizedWindows.windows
+        } else if modifiers.contains(.option) {
+            targets = minimizedWindows.windows.filter { $0.pid == pid }
+        } else {
+            targets = [MinimizedWindowInfo(windowID: windowID, pid: pid, bundleIdentifier: tile.bundleIdentifier,
+                                           appName: tile.displayName, title: tile.displayName)]
+        }
+        // Restore the clicked window last, so it ends up in front.
+        let ordered = targets.filter { $0.windowID != windowID } + targets.filter { $0.windowID == windowID }
+        for window in ordered {
+            WindowActions.unminimize(windowID: window.windowID, pid: window.pid)
+        }
+        minimizedWindows.scheduleRefresh()
     }
 
     // MARK: Game Mode

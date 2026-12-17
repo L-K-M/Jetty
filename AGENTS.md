@@ -151,9 +151,13 @@ Mirrors `PLAN.md §11`:
 - `MediaRemote/` — the isolated Objective-C MediaRemote bridge (`MediaRemoteBridge`)
   behind `Jetty-Bridging-Header.h`, used only by the opt-in now-playing tile.
 - `Windows/` — the opt-in window peek: `AppWindows` (CGWindowList listing + AX
-  raise/minimize), `WindowPeek` + `WindowPeekController` (the hover popover panel).
-  The default window-name mode is permission-free; live thumbnails need Screen
-  Recording; raising/minimizing a specific window needs Accessibility.
+  raise/minimize/restore, minimized-window listing, ScreenCaptureKit pictures),
+  `WindowPeek` + `WindowPeekController` (the hover popover panel), and
+  `MinimizedWindowsModel` (the opt-in minimized-window tiles: AX listing, an
+  `AXObserver` per app, a 20 s re-read; the portable `MinimizedWindowInfo` in
+  `Apps/` feeds `DockTileMerge`). The default window-name mode is permission-free;
+  live thumbnails and minimized-window pictures need Screen Recording; raising,
+  minimizing, restoring and listing minimized windows need Accessibility.
 - `Intents/` — App Intents for the Shortcuts app (Hide/Show/Toggle Docks and
   Show/Hide/Toggle Dock Icon), run inside the app, so no Automation permission.
   Darwin-only, excluded from the Linux package.
@@ -275,6 +279,7 @@ feature: two tiles pointing at one app are allowed to differ.
   `FolderStack`, `SystemStats`/`WeatherService`, `NowPlayingService.parse`,
   `HotkeyBinding`, the click slots and `AppClickAction` plans, `ShortcutsCLI`
   parsing, `TrashDrop` plans, `SpringLoading` settings, `RunningAppsFilter`,
+  minimized-window placement in `DockTileMerge`,
   `LayoutFile` home-folder moves, `GameModeHeuristic`, `ReservedSpace` geometry,
   `SystemDockController` capture and restore (scratch defaults, counted restarts),
   Codable +

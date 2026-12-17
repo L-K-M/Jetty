@@ -41,9 +41,15 @@ struct PermissionsView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
 
+            Section("Minimized windows") {
+                Toggle("Show minimized windows in the dock", isOn: $preferences.showMinimizedWindows)
+                Text("Each minimized window gets a tile at the end of the dock, before the Trash. Click it to restore the window, ⌥-click to restore all of that app's windows, ⌥⌘-click to restore every one. Needs Accessibility to find the windows; with Screen Recording too, the tile shows a picture of the window instead of its app's icon. macOS still animates minimizing toward its hidden Dock.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+
             Section("Accessibility — for window controls & app health") {
                 statusRow(granted: accessibilityTrusted)
-                Text("Lets Jetty Prime read window titles, raise/minimize a specific window, and show a best-effort Not Responding badge after repeated bounded checks. Jetty Prime never requests this permission solely for app-health checks. Without it, Force Quit remains available from an app's context menu.")
+                Text("Lets Jetty Prime read window titles, raise/minimize a specific window, list and restore minimized windows, and show a best-effort Not Responding badge after repeated bounded checks. Jetty Prime never requests this permission solely for app-health checks. Without it, Force Quit remains available from an app's context menu.")
                     .font(.caption).foregroundStyle(.secondary)
                 HStack {
                     Button("Request…") { AccessibilityAuthorizer.prompt(); refresh() }
@@ -51,9 +57,9 @@ struct PermissionsView: View {
                 }
             }
 
-            Section("Screen Recording — only for “Live thumbnails”") {
+            Section("Screen Recording — only for window pictures") {
                 statusRow(granted: screenRecordingGranted)
-                Text("Required only by the “Live thumbnails” preview mode. The default “Window names” mode never uses it.")
+                Text("Required only by the “Live thumbnails” preview mode and for pictures of minimized windows. The default “Window names” mode never uses it.")
                     .font(.caption).foregroundStyle(.secondary)
                 HStack {
                     Button("Request…") { CGRequestScreenCaptureAccess(); refresh() }

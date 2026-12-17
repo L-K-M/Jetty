@@ -42,7 +42,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             if #available(macOS 14.0, *) { hosting.sizingOptions = [.minSize] }
 
             let window = NSWindow(contentViewController: hosting)
-            window.title = "Jetty Settings"
+            window.title = "Jetty Prime Settings"
             window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
             window.setContentSize(NSSize(width: 560, height: 520))
             window.isReleasedWhenClosed = false

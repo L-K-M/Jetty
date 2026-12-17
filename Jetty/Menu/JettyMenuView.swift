@@ -251,7 +251,7 @@ struct JettyMenuView: View {
         return VStack(spacing: 6) {
             Image(systemName: hasQuery ? "magnifyingglass" : "square.grid.2x2")
                 .font(.title2).foregroundStyle(.secondary)
-            Text(hasQuery ? "No matching apps" : "Jetty hasn't found any apps yet")
+            Text(hasQuery ? "No matching apps" : "Jetty Prime hasn't found any apps yet")
                 .font(.callout).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -30,6 +30,23 @@ for the current status and open backlog; `README.md` for the user view.
 Jetty is macOS-only today; the Ubuntu/Linux port research and its work plan live in
 `docs/linux-port.md` and `docs/linux-port-plan.md`.
 
+## Naming
+
+The app's public name is **Jetty Prime**. It was renamed from Jetty to set it apart
+from Jetty Pro, an unrelated Mac dock app; the README says so up front. Use "Jetty
+Prime" in everything users read: UI strings, menu items, window titles, permission
+prompt texts, `CFBundleDisplayName`, the update alerts (`appName` in `AppDelegate`'s
+`UpdateChecker`), release titles, and the user-facing docs (README, PRIVACY, SECURITY,
+the third-party notices).
+
+"Jetty" stays the short name everywhere else, on purpose: `Jetty.app` and its
+`PRODUCT_NAME`, the bundle ID `ch.lkmc.Jetty`, the Swift module and scheme, the
+`~/Library/Application Support/Jetty` folder, the `L-K-M/Jetty` repo, the release
+asset names (`Jetty-<version>-macos-universal.*`), the `.jetty` theme format and log
+prefixes. Renaming the bundle ID or the data folder would cut existing users off from
+their settings and permission grants, so don't. The **Jetty Menu** keeps its name as a
+feature.
+
 ## The one load-bearing design decision
 
 Jetty does **not** reserve screen space and does **not** move other apps' windows.

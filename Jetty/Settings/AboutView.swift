@@ -20,7 +20,7 @@ struct AboutView: View {
                         .font(.system(size: 40))
                         .foregroundStyle(.tint)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Jetty").font(.title2).bold()
+                        Text("Jetty Prime").font(.title2).bold()
                         Text("Version \(version)").foregroundStyle(.secondary)
                         Text("A modern, native dock for macOS Tahoe.").font(.caption).foregroundStyle(.secondary)
                     }
@@ -47,13 +47,13 @@ struct AboutView: View {
                     if let noticesURL { NSWorkspace.shared.open(noticesURL) }
                 }
                 .disabled(noticesURL == nil)
-                Text("Jetty bundles artwork and a library from other projects, which keep their own licenses.")
+                Text("Jetty Prime bundles artwork and a library from other projects, which keep their own licenses.")
                     .font(.caption).foregroundStyle(.secondary)
                 WeatherAttributionLinks()
             }
 
             Section {
-                Link("Jetty on GitHub", destination: URL(string: "https://github.com/L-K-M/Jetty")!)
+                Link("Jetty Prime on GitHub", destination: URL(string: "https://github.com/L-K-M/Jetty")!)
                 Text("Part of the L-K-M family alongside Zap (app switcher) and MacDring (edge-tab launcher).")
                     .font(.caption).foregroundStyle(.secondary)
             }

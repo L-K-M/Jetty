@@ -11,12 +11,12 @@ struct GeneralView: View {
     var body: some View {
         Form {
             Section("Startup") {
-                Toggle("Launch Jetty at login", isOn: $preferences.launchAtLogin)
+                Toggle("Launch Jetty Prime at login", isOn: $preferences.launchAtLogin)
             }
 
             Section("System Dock") {
-                Toggle("Hide the macOS Dock while Jetty runs", isOn: $preferences.manageSystemDock)
-                Text("Jetty can't remove Apple's Dock (no app can), so it hides it with auto-hide and a long reveal delay. Mission Control and minimize keep working. Use Restore if anything looks off.")
+                Toggle("Hide the macOS Dock while Jetty Prime runs", isOn: $preferences.manageSystemDock)
+                Text("Jetty Prime can't remove Apple's Dock (no app can), so it hides it with auto-hide and a long reveal delay. Mission Control and minimize keep working. Use Restore if anything looks off.")
                     .font(.caption).foregroundStyle(.secondary)
                 Button("Restore System Dock") {
                     // Clear the management preference *first* (matching the menu-bar item) —
@@ -100,7 +100,7 @@ struct GeneralView: View {
         // (Shift-only, or reserved by macOS). It is not registered, so say so
         // rather than leave a switch that looks on but does nothing.
         if binding.wrappedValue.enabled && !binding.wrappedValue.combo.isUsableGlobalHotkey {
-            Text("\(binding.wrappedValue.displayString) can't be used as a global shortcut, so Jetty doesn't register it. Record a new one.")
+            Text("\(binding.wrappedValue.displayString) can't be used as a global shortcut, so Jetty Prime doesn't register it. Record a new one.")
                 .font(.caption).foregroundStyle(.orange)
         }
     }

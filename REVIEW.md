@@ -578,6 +578,10 @@ pairwise matrix unless a full cross-product is required for a release blocker.
   minimized windows; rapid hover; and close during capture.
 - Signed release: mount the DMG, inspect contents, verify Team ID, entitlements,
   notarization, and quarantine; update; normal quit restore; force-termination recovery.
+- Jetty Prime naming (display name only; the bundle is still Jetty.app): About, both
+  menus, the Settings title, the update alert, the Automation, Screen Recording and
+  Accessibility prompts, Login Items, and the app-menu title while Settings is open,
+  which likely still reads Jetty because `CFBundleName` follows the product name.
 
 ## Standing risks and guardrails
 

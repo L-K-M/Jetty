@@ -14,7 +14,7 @@ A more feature-rich Dock for macOS.
 
 If you like this, also look at **[Zap](https://github.com/L-K-M/Zap)**
 (a ⌘-Tab switcher) and **[Top Drawer](https://github.com/L-K-M/TopDrawer)** (an edge-tab
-launcher). Set an app's icon once in **[Pict](https://github.com/L-K-M/Pict)** and Jetty,
+launcher). Set an app's icon once in **[Pict](https://github.com/L-K-M/Pict)** and Jetty Prime,
 Zap, and Top Drawer all draw it.
 
 ## Features
@@ -39,8 +39,8 @@ Zap, and Top Drawer all draw it.
 ### Getting the real Dock back
 
 The clean way is **Settings → General → Restore System Dock** (or the menu-bar item's
-**Restore System Dock**), which Jetty also does automatically when you quit it normally.
-If Jetty was force-quit, crashed, or was deleted *while* it had the Dock hidden, the
+**Restore System Dock**), which Jetty Prime also does automatically when you quit it normally.
+If Jetty Prime was force-quit, crashed, or was deleted *while* it had the Dock hidden, the
 system Dock can stay hidden because its reveal delay is still set very high. Restore it
 by hand with one line in Terminal:
 
@@ -48,7 +48,7 @@ by hand with one line in Terminal:
 defaults delete com.apple.dock autohide-delay; defaults delete com.apple.dock autohide-time-modifier; killall Dock
 ```
 
-(Re-launching Jetty and using **Restore System Dock** does the same thing.)
+(Re-launching Jetty Prime and using **Restore System Dock** does the same thing.)
 
 ## Build & Run
 
@@ -71,11 +71,11 @@ xcodebuild -project Jetty.xcodeproj -scheme Jetty -destination 'platform=macOS' 
 
 ## Usage
 
-1. Launch Jetty — it appears as a dock glyph in the menu bar and hides the system
+1. Launch Jetty Prime — it appears as a dock glyph in the menu bar and hides the system
    Dock (on by default; turn it off any time in **Settings → General → Hide the
    macOS Dock**, or with **Restore System Dock**).
 2. Push the pointer to the bottom of the screen to reveal the dock, or open
-   **Jetty Settings…** from the menu-bar item to choose an edge, alignment, and look.
+   **Jetty Prime Settings…** from the menu-bar item to choose an edge, alignment, and look.
 3. Open the **Jetty Menu** from its dock tile, the menu-bar item, or ⌃⌥⌘Space (the
    shortcuts are customizable in General ▸ Shortcuts) to search apps, convert units and
    currencies, do quick math, and run power commands.
@@ -91,7 +91,7 @@ glyph) if the framework is unavailable. **Hover window previews** (opt-in) show 
 windows when you hover its tile: the default **Window names** mode needs nothing;
 **Live thumbnails** ask for **Screen Recording**, and click-to-raise / minimize a
 specific window asks for **Accessibility**. Accessibility also enables best-effort Not
-Responding badges; Force Quit itself needs no permission. Jetty works fully without either.
+Responding badges; Force Quit itself needs no permission. Jetty Prime works fully without either.
 
 ## Distribution
 

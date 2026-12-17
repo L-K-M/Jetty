@@ -14,7 +14,10 @@ permissions:
 env:
   PROJECT: Jetty.xcodeproj
   SCHEME: Jetty
+  # APP_NAME is the built product (Jetty.app) and names the zip and DMG.
+  # DISPLAY_NAME is the public name, used for the release title and DMG volume.
   APP_NAME: Jetty
+  DISPLAY_NAME: Jetty Prime
 
 jobs:
   release:
@@ -97,7 +100,7 @@ jobs:
           ditto -c -k --keepParent "$APP_PATH" "$ZIP"
           # create-dmg can exit non-zero on a headless runner even on success — verify the file.
           create-dmg \
-            --volname "$APP_NAME $VERSION" \
+            --volname "$DISPLAY_NAME $VERSION" \
             --window-size 540 380 \
             --icon-size 100 \
             --icon "$APP_NAME.app" 150 185 \
@@ -146,7 +149,7 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
-          name: ${{ env.APP_NAME }} ${{ env.VERSION }}
+          name: ${{ env.DISPLAY_NAME }} ${{ env.VERSION }}
           files: |
             ${{ env.DMG }}
             ${{ env.ZIP }}
@@ -158,6 +161,8 @@ jobs:
           make_latest: ${{ !contains(github.ref_name, '-') }}
           generate_release_notes: true
           body: |
+            This is not [Jetty Pro](https://hypercritical.co/jetty-pro/).
+
             ### Unsigned build
 
             This app is **not** code-signed with a Developer ID or notarized, so macOS

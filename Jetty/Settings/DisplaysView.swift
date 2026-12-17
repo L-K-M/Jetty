@@ -13,7 +13,7 @@ struct DisplaysView: View {
     var body: some View {
         Form {
             Section {
-                Text("Every connected display gets its own dock. Turn a display's dock off below, or give it a custom edge and alignment. Jetty always keeps at least one dock, so turning a display off has no effect while it's the only one connected.")
+                Text("Every connected display gets its own dock. Turn a display's dock off below, or give it a custom edge and alignment. Jetty Prime always keeps at least one dock, so turning a display off has no effect while it's the only one connected.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 

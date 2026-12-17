@@ -70,7 +70,7 @@ enum ClockFaceStyle: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .digital: return "Plain text time with optional date and weekday lines."
         case .lcd: return "A seven-segment readout in a classic resin sports-watch case."
-        case .classic: return "Jetty's minimal glass dial with slim white hands."
+        case .classic: return "Jetty Prime's minimal glass dial with slim white hands."
         case .face2000: return "A clean station-style dial: rounded batons, orange ring second hand."
         case .retroMac: return "The mid-90s Mac wristwatch: blue metal bezel, green triangle, yellow squiggle."
         case .memphis: return "80s pop: confetti markers, pastel shapes, and outlined hands."

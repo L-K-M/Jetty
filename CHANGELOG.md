@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Renamed to Jetty Prime to set it apart from Jetty Pro, an unrelated app. The
+  app file is still Jetty.app, so your dock layout and settings carry over and
+  updates arrive as before.
 - Theme import also reads Invoque themes, and reads Zap themes through Livery
   0.2.0's shared theme reader. A Zap theme with a wrong-typed field, or one
   carrying only less common Zap keys, now imports instead of failing. A Zap or

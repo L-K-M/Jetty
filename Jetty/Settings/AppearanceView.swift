@@ -141,7 +141,7 @@ struct AppearanceView: View {
         do {
             let data = try Data(contentsOf: url)
             guard let preset = AppearancePreset.decode(from: data) else {
-                importError = "That file isn't a Jetty, Zap or Invoque theme."
+                importError = "That file isn't a Jetty Prime, Zap or Invoque theme."
                 return
             }
             preferences.apply(preset)

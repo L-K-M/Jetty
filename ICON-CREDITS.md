@@ -1,6 +1,6 @@
 # Trash icon style credits & licenses
 
-Jetty's Trash tile offers selectable styles (Settings → Appearance → Trash).
+Jetty Prime's Trash tile offers selectable styles (Settings → Appearance → Trash).
 Each non-default style bundles an empty and a full image in the asset catalog.
 This file records where every piece of bundled artwork came from and under what
 terms it is redistributed. Styles not listed here (Seven, Eight, Star, White,
@@ -79,7 +79,7 @@ restrictions."
 
 ## Amiga, Atari, GEOS
 
-Original pixel-art homages drawn from scratch for Jetty (see the empty/full
+Original pixel-art homages drawn from scratch for Jetty Prime (see the empty/full
 pairs in the asset catalog). They evoke the general wastebasket metaphors and
 color palettes of the Amiga Workbench, Atari ST GEM/TOS, and Commodore GEOS
 desktops without reproducing any original bitmap: no artwork was extracted,

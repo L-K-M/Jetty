@@ -1,4 +1,7 @@
-# Jetty — A Modern, Native Dock for macOS Tahoe
+# Jetty Prime — A Modern, Native Dock for macOS Tahoe
+
+> **Name.** The app ships as **Jetty Prime**. "Jetty" stays its short name in code,
+> identifiers and this plan; see the Naming section of [`AGENTS.md`](AGENTS.md).
 
 A fast, beautiful, **auto-hiding dock** for macOS 26 (Tahoe) that stands in for the
 system Dock — with the things the real Dock still won't give you: **free positioning**

@@ -1,10 +1,10 @@
-Third-party notices for Jetty
+Third-party notices for Jetty Prime
 
 Jetty.app bundles the library and artwork listed below. Each keeps its own
 license; the texts and credits they require follow. The weather tile shows
-data that Jetty fetches from Open-Meteo at run time; its credit is included.
-The Swift runtime and the system frameworks Jetty links ship with macOS and
-are not bundled.
+data that Jetty Prime fetches from Open-Meteo at run time; its credit is
+included. The Swift runtime and the system frameworks Jetty Prime links ship
+with macOS and are not bundled.
 
 Components:
   Haiku Tracker trash icons (LicenseRef-Open-Tracker-License)

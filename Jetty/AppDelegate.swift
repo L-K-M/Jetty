@@ -15,7 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                                  systemDock: systemDock)
     private let updateChecker = UpdateChecker(
         configuration: .init(
-            owner: "L-K-M", repo: "Jetty", appName: "Jetty",
+            owner: "L-K-M", repo: "Jetty", appName: "Jetty Prime",
             // The Jetty Menu is a `popUpMenu`-level panel; an update alert must
             // clear it or the panel can swallow the modal (965aa82).
             alertWindowLevel: NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue + 1)
@@ -90,10 +90,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let appMenu = NSMenu()
         // Settings… (⌘,) in the *main* menu so the shortcut routes app-wide — the
         // status-item copy only fires while that menu is open (F-L17).
-        let settings = appMenu.addItem(withTitle: "Jetty Settings…", action: #selector(openSettings), keyEquivalent: ",")
+        let settings = appMenu.addItem(withTitle: "Jetty Prime Settings…", action: #selector(openSettings), keyEquivalent: ",")
         settings.target = self
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "Quit Jetty", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: "Quit Jetty Prime", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = appMenu
         mainMenu.addItem(appItem)
 
@@ -170,7 +170,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         menu.addItem(.separator())
 
-        let settings = NSMenuItem(title: "Jetty Settings…", action: #selector(openSettings), keyEquivalent: ",")
+        let settings = NSMenuItem(title: "Jetty Prime Settings…", action: #selector(openSettings), keyEquivalent: ",")
         settings.target = self
         menu.addItem(settings)
 
@@ -192,7 +192,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         menu.addItem(.separator())
 
-        let quit = NSMenuItem(title: "Quit Jetty", action: #selector(quit), keyEquivalent: "q")
+        let quit = NSMenuItem(title: "Quit Jetty Prime", action: #selector(quit), keyEquivalent: "q")
         quit.target = self
         menu.addItem(quit)
         return menu

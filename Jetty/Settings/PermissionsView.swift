@@ -23,7 +23,7 @@ struct PermissionsView: View {
 
             Section("Finder Automation — for the live Trash can") {
                 statusRow(granted: finderAutomationGranted)
-                Text("Finder owns the Trash's contents, and macOS doesn't let apps enumerate it without Full Disk Access. With this consent Jetty can ask Finder how many items are in the Trash and keep the dock's can truthful. Without it, the can always shows empty.")
+                Text("Finder owns the Trash's contents, and macOS doesn't let apps enumerate it without Full Disk Access. With this consent Jetty Prime can ask Finder how many items are in the Trash and keep the dock's can truthful. Without it, the can always shows empty.")
                     .font(.caption).foregroundStyle(.secondary)
                 HStack {
                     Button("Request…") {
@@ -43,7 +43,7 @@ struct PermissionsView: View {
 
             Section("Accessibility — for window controls & app health") {
                 statusRow(granted: accessibilityTrusted)
-                Text("Lets Jetty read window titles, raise/minimize a specific window, and show a best-effort Not Responding badge after repeated bounded checks. Jetty never requests this permission solely for app-health checks. Without it, Force Quit remains available from an app's context menu.")
+                Text("Lets Jetty Prime read window titles, raise/minimize a specific window, and show a best-effort Not Responding badge after repeated bounded checks. Jetty Prime never requests this permission solely for app-health checks. Without it, Force Quit remains available from an app's context menu.")
                     .font(.caption).foregroundStyle(.secondary)
                 HStack {
                     Button("Request…") { AccessibilityAuthorizer.prompt(); refresh() }

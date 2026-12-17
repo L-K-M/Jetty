@@ -120,6 +120,47 @@ final class SystemDockControllerTests: XCTestCase {
         XCTAssertNil(dock.object(forKey: "tilesize"))
     }
 
+    func testALaunchAfterACrashDuringReserveSpaceHidesTheDockInTheUsersLayout() {
+        let dock = scratchDefaults(), ours = scratchDefaults()
+        dock.set("left", forKey: "orientation")
+        controller(dock: dock, ours: ours).manage(.reserving(.bottom, tileSize: 48))
+
+        // The crashed instance restored nothing; the next launch wants the Dock hidden.
+        let relaunched = controller(dock: dock, ours: ours)
+        relaunched.manage(.hidden)
+        XCTAssertTrue(dock.bool(forKey: "autohide"))
+        XCTAssertEqual(dock.string(forKey: "orientation"), "left")
+        XCTAssertNil(dock.object(forKey: "tilesize"))
+        XCTAssertEqual(relaunched.mode, .hidden)
+    }
+
+    func testMovingAReservationKeepsTheLayoutCapturedFirst() {
+        let dock = scratchDefaults(), ours = scratchDefaults()
+        dock.set("left", forKey: "orientation")
+        dock.set(64.0, forKey: "tilesize")
+        let systemDock = controller(dock: dock, ours: ours)
+        systemDock.manage(.reserving(.bottom, tileSize: 48))
+        systemDock.manage(.reserving(.right, tileSize: 40))
+        XCTAssertEqual(dock.string(forKey: "orientation"), "right")
+
+        systemDock.restoreSystemDock()
+        XCTAssertEqual(dock.string(forKey: "orientation"), "left")
+        XCTAssertEqual(dock.double(forKey: "tilesize"), 64)
+    }
+
+    func testReserveSpaceSetsTheLongRevealDelayWhicheverModeCameFirst() {
+        // Moot while the Dock is shown, but macOS still hides it over full-screen apps,
+        // so the delay mustn't depend on whether Jetty Prime hid the Dock first.
+        let dock = scratchDefaults(), ours = scratchDefaults()
+        dock.set(0.2, forKey: "autohide-delay")
+        let systemDock = controller(dock: dock, ours: ours)
+        systemDock.manage(.reserving(.bottom, tileSize: 48))
+        XCTAssertEqual(dock.double(forKey: "autohide-delay"), 1000)
+
+        systemDock.restoreSystemDock()
+        XCTAssertEqual(dock.double(forKey: "autohide-delay"), 0.2)
+    }
+
     func testRestoringWithoutHidingLeavesTheDockAlone() {
         let dock = scratchDefaults(), ours = scratchDefaults()
         dock.set(true, forKey: "autohide")

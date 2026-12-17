@@ -23,6 +23,9 @@ enum SystemDockReader {
     private static let messagingTimeout: Float = 0.25
     /// How long a tile's menu gets to appear after `AXShowMenu`.
     private static let menuAppearanceTimeout: TimeInterval = 0.5
+    /// How long to keep watching for a menu that appeared too late, to close it. The
+    /// Dock waits for a busy app's answer before it shows the app's menu.
+    private static let lateMenuTimeout: TimeInterval = 6
 
     // MARK: Handoff
 
@@ -48,7 +51,7 @@ enum SystemDockReader {
     /// The items `app` adds to its macOS Dock menu, in sections (see `DockMenuImport`).
     /// Opens and closes the Dock's menu for the app, so call it for a right-click only.
     static func dockMenuSections(for app: NSRunningApplication) -> [[DockMenuImport.Item]] {
-        guard let tile = applicationTile(for: app) else { return [] }
+        guard !isThisProcess(app), let tile = applicationTile(for: app) else { return [] }
         let entries = withOpenMenu(of: tile) { menu in (menuEntries(of: menu), closedMenu: false) }
         return entries.map(DockMenuImport.sections(from:)) ?? []
     }
@@ -56,7 +59,7 @@ enum SystemDockReader {
     /// Chooses `item` in `app`'s macOS Dock menu, opening the menu again to reach it.
     @discardableResult
     static func pressDockMenuItem(_ item: DockMenuImport.Item, for app: NSRunningApplication) -> Bool {
-        guard let tile = applicationTile(for: app) else { return false }
+        guard !isThisProcess(app), let tile = applicationTile(for: app) else { return false }
         let pressed = withOpenMenu(of: tile) { menu -> (Bool, closedMenu: Bool) in
             let matches = children(of: menu).filter { string(kAXTitleAttribute, of: $0) == item.title }
             guard matches.indices.contains(item.occurrence) else { return (false, closedMenu: false) }
@@ -74,8 +77,15 @@ enum SystemDockReader {
         // The Dock may not answer until its menu closes again, so this can time out
         // with the menu open. What counts is whether the menu appears.
         _ = AXUIElementPerformAction(tile, kAXShowMenuAction as CFString)
-        guard let menu = waitForMenu(of: tile) else {
-            NSLog("Jetty: the macOS Dock's menu didn't open")
+        guard let menu = waitForMenu(of: tile, timeout: menuAppearanceTimeout) else {
+            NSLog("Jetty: the macOS Dock's menu didn't open in time")
+            // It may still appear, after the menu that asked for it has gone without its
+            // items. Close it then rather than leave it on screen.
+            DispatchQueue.global(qos: .utility).async {
+                if let late = waitForMenu(of: tile, timeout: lateMenuTimeout) {
+                    AXUIElementPerformAction(late, kAXCancelAction as CFString)
+                }
+            }
             return nil
         }
         let (result, closedMenu) = body(menu)
@@ -85,8 +95,8 @@ enum SystemDockReader {
         return result
     }
 
-    private static func waitForMenu(of tile: AXUIElement) -> AXUIElement? {
-        let deadline = Date().addingTimeInterval(menuAppearanceTimeout)
+    private static func waitForMenu(of tile: AXUIElement, timeout: TimeInterval) -> AXUIElement? {
+        let deadline = Date().addingTimeInterval(timeout)
         repeat {
             if let menu = children(of: tile).first(where: { role(of: $0) == kAXMenuRole }) { return menu }
             usleep(20_000)
@@ -127,6 +137,12 @@ enum SystemDockReader {
         }
         guard let name = app.localizedName else { return nil }
         return tiles.first { string(kAXTitleAttribute, of: $0) == name }
+    }
+
+    /// Jetty Prime's own Dock menu can't be read from its main thread: the Dock asks
+    /// this process for the menu's items, and the thread that would answer is waiting.
+    private static func isThisProcess(_ app: NSRunningApplication) -> Bool {
+        app.processIdentifier == ProcessInfo.processInfo.processIdentifier
     }
 
     private static func isHandoff(_ tile: AXUIElement) -> Bool {

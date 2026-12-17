@@ -161,9 +161,14 @@ final class SystemDockController {
             let currentOrientation = dockDefaults.string(forKey: LayoutKey.orientation) ?? DockOrientation.bottom.rawValue
             let currentSize = dockDefaults.double(forKey: LayoutKey.tileSize)
             let magnified = dockDefaults.bool(forKey: LayoutKey.magnification)
+            let delay = dockDefaults.double(forKey: "autohide-delay")
             guard !shown || currentOrientation != orientation.rawValue
-                    || abs(currentSize - Double(tileSize)) >= 0.5 || magnified else { return false }
+                    || abs(currentSize - Double(tileSize)) >= 0.5 || magnified
+                    || delay < largeDelay - 1 else { return false }
             dockDefaults.set(false, forKey: "autohide")
+            // Moot while the Dock is shown, but macOS still hides it over full-screen
+            // apps; the same long delay as `.hidden`, whichever mode came first.
+            dockDefaults.set(largeDelay, forKey: "autohide-delay")
             dockDefaults.set(orientation.rawValue, forKey: LayoutKey.orientation)
             dockDefaults.set(Double(tileSize), forKey: LayoutKey.tileSize)
             dockDefaults.set(false, forKey: LayoutKey.magnification)

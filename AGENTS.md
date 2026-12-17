@@ -130,7 +130,8 @@ Mirrors `PLAN.md §11`:
   and `GameModeMonitor` over the pure `GameModeHeuristic` (Hide during Game Mode).
 - `SystemDock/` — `SystemDockController` (hide, or show for Reserve space, then
   re-assert and restore the real Dock; Foundation-only, so it's tested on Linux with
-  scratch defaults), `ReservedSpaceBand` (the panel that covers the macOS Dock's
+  scratch defaults) with the pure `SystemDockStep` (what to do with it on launch,
+  display and settings changes), `ReservedSpaceBand` (the panel that covers the macOS Dock's
   strip), and the opt-in `SystemDockReader` (Handoff and Dock menu items from the
   Dock's Accessibility tree) with `HandoffItemsMonitor` and the pure
   `DockMenuImport`; the portable `HandoffItemInfo` lives in `Apps/`.
@@ -284,6 +285,7 @@ feature: two tiles pointing at one app are allowed to differ.
   minimized-window and Handoff placement in `DockTileMerge`, `DockMenuImport`,
   `LayoutFile` home-folder moves, `GameModeHeuristic`, `ReservedSpace` geometry,
   `SystemDockController` capture and restore (scratch defaults, counted restarts),
+  the `SystemDockStep` decision,
   Codable +
   forward-compat, `Preferences` clamping and the
   `AppearancePreset` round-trip. The shared packages test their own code.

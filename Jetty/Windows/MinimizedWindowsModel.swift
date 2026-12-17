@@ -21,6 +21,8 @@ final class MinimizedWindowsModel {
     private static let refreshInterval: TimeInterval = 20
     private let scanQueue = DispatchQueue(label: "ch.lkmc.Jetty.minimized-windows", qos: .utility)
     private var observers: [pid_t: AXObserver] = [:]
+    /// Apps whose observer is being made on `scanQueue`.
+    private var pendingObservers = Set<pid_t>()
     private var workspaceObservers: [NSObjectProtocol] = []
     private var refreshTimer: Timer?
     private var pendingRefresh: DispatchWorkItem?
@@ -86,7 +88,13 @@ final class MinimizedWindowsModel {
     private func refresh() {
         pendingRefresh = nil
         guard isRunning else { return }
-        let apps = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
+        // Not Jetty Prime's own windows: this process answers Accessibility requests on
+        // its main thread, which restoring a window from the dock would be blocking.
+        // Its Settings window comes back from its own tile or the menu-bar item.
+        let ownPID = ProcessInfo.processInfo.processIdentifier
+        let apps = NSWorkspace.shared.runningApplications.filter {
+            $0.activationPolicy == .regular && $0.processIdentifier != ownPID
+        }
         syncObservers(with: apps)
         guard AXIsProcessTrusted() else {
             publish([], generation: generation)
@@ -134,12 +142,13 @@ final class MinimizedWindowsModel {
         let missing = windows.map(\.windowID).filter { thumbnails[$0] == nil && !thumbnailAttempts.contains($0) }
         guard !missing.isEmpty, CGPreflightScreenCaptureAccess() else { return }
         thumbnailAttempts.formUnion(missing)
-        let scan = generation
         Task { [weak self] in
             let images = await WindowThumbnailer.images(forWindowIDs: missing)
             guard !images.isEmpty else { return }
             DispatchQueue.main.async {
-                guard let self, self.isRunning, scan == self.generation else { return }
+                // Only windows still listed keep a picture. Not tied to the scan that
+                // asked: a newer scan mustn't throw away the pictures this one took.
+                guard let self, self.isRunning else { return }
                 let liveIDs = Set(self.windows.map(\.windowID))
                 for (id, image) in images where liveIDs.contains(id) {
                     self.thumbnails[id] = NSImage(cgImage: image, size: .zero)
@@ -152,32 +161,46 @@ final class MinimizedWindowsModel {
     // MARK: Accessibility observers
 
     /// One observer per regular app, for minimize and restore. Apps that quit lose
-    /// theirs; apps that couldn't get one (no Accessibility yet) are retried on the
-    /// next scan.
+    /// theirs; apps that couldn't get one (no Accessibility yet, or busy) are retried
+    /// on the next scan. Registering talks to each app, so it happens on `scanQueue`:
+    /// a hung app must not stall the main thread, where the observers then deliver.
     private func syncObservers(with apps: [NSRunningApplication]) {
         let pids = Set(apps.map(\.processIdentifier))
         for pid in observers.keys where !pids.contains(pid) { removeObserver(for: pid) }
         guard AXIsProcessTrusted() else { return }
-        for pid in pids where observers[pid] == nil { addObserver(for: pid) }
+        let missing = pids.filter { observers[$0] == nil && !pendingObservers.contains($0) }
+        guard !missing.isEmpty else { return }
+        pendingObservers.formUnion(missing)
+        let refcon = Unmanaged.passUnretained(self).toOpaque()
+        scanQueue.async { [weak self] in
+            let made = missing.compactMap { pid in Self.makeObserver(for: pid, refcon: refcon).map { (pid, $0) } }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.pendingObservers.subtract(missing)
+                guard self.isRunning else { return }
+                for (pid, observer) in made where self.observers[pid] == nil {
+                    CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes)
+                    self.observers[pid] = observer
+                }
+            }
+        }
     }
 
-    private func addObserver(for pid: pid_t) {
+    /// An observer for `pid`'s minimize and restore notifications, or nil when the app
+    /// takes neither. Each registration is bounded, in case the app is hung.
+    private static func makeObserver(for pid: pid_t, refcon: UnsafeMutableRawPointer) -> AXObserver? {
         var created: AXObserver?
         guard AXObserverCreate(pid, minimizedWindowsObserverCallback, &created) == .success,
-              let observer = created else { return }
+              let observer = created else { return nil }
         let app = AXUIElementCreateApplication(pid)
-        // Registering talks to the app; a hung one must not stall the main thread.
         AXUIElementSetMessagingTimeout(app, 0.5)
-        let refcon = Unmanaged.passUnretained(self).toOpaque()
         var added = false
         for notification in [kAXWindowMiniaturizedNotification, kAXWindowDeminiaturizedNotification] {
             if AXObserverAddNotification(observer, app, notification as CFString, refcon) == .success {
                 added = true
             }
         }
-        guard added else { return }
-        CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes)
-        observers[pid] = observer
+        return added ? observer : nil
     }
 
     private func removeObserver(for pid: pid_t) {

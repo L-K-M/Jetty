@@ -663,9 +663,11 @@ pairwise matrix unless a full cross-product is required for a release blocker.
   Dragging the icon-size slider restarts the Dock once, after you let go. A dock at
   the top hides the macOS Dock as before. Pushing the pointer to the bottom of
   another display (separate Spaces) moves the macOS Dock there, and the band
-  follows. Full-screen apps show no band. Off, Restore System Dock and Quit bring
-  back your own Dock position, size, magnification and auto-hide; so does a relaunch
-  with it off after a crash.
+  follows. Full-screen apps show no band. Moving the main display's dock to another
+  edge in Displays moves the macOS Dock there too (to the top, or turning that dock
+  off, hides it). Off, Restore System Dock and Quit bring back your own Dock
+  position, size, magnification and auto-hide; Force Quit with it on and a relaunch
+  with it off hides the macOS Dock again in your own position and size.
 - Hide during Game Mode: a game from the App Store (or any app whose category is a
   game) in full screen hides every dock, also with auto-hide off, and the edge
   doesn't reveal it; the toggle hotkey still does. Leaving full screen, switching to
@@ -674,7 +676,9 @@ pairwise matrix unless a full cross-product is required for a release blocker.
   change nothing. With Game Mode's menu-bar icon showing, the docks are hidden.
 - Show Dock icon: on, Jetty Prime appears in ⌘-Tab, the macOS Dock (with Restore
   System Dock) and its own dock's running apps, at launch too; clicking its tile opens
-  Settings, and closing Settings keeps the icon. Off with Settings open, the icon
+  Settings, and its menu offers Settings… and Quit Jetty Prime only (no Hide, no
+  Force Quit, no Dock menu items, no window preview); closing Settings keeps the icon.
+  Off with Settings open, the icon
   stays until Settings closes; off with Settings closed, it goes at once. The Show,
   Hide and Toggle Dock Icon actions in Shortcuts do the same and are saved.
 - Signed release: mount the DMG, inspect contents, verify Team ID, entitlements,

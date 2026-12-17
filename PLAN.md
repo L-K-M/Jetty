@@ -639,6 +639,7 @@ Jetty/
 │   │   └── TrashMonitor.swift       # DispatchSource watch → live empty/full Trash tile
 │   ├── SystemDock/
 │   │   ├── SystemDockController.swift # hide (or show for Reserve space)/re-assert/restore the real Dock
+│   │   ├── SystemDockStep.swift      # pure: what to do with the Dock on launch, display or settings changes
 │   │   ├── ReservedSpaceBand.swift   # Reserve space: the panel covering the macOS Dock's strip
 │   │   ├── SystemDockReader.swift    # opt-in: Handoff and Dock menu items from the Dock's AX tree
 │   │   ├── HandoffItemsMonitor.swift # polls the reader for Handoff items every 5 s

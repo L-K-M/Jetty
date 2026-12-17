@@ -94,7 +94,7 @@ final class DockController {
         ensureRunningSentinel()
         wireModelCallbacks()
         applyDockIconPreference()
-        applySystemDockPreference(immediately: true)
+        applySystemDockPreference(.reapply)
 
         configureTrashMonitoring()
         configureResponsivenessMonitoring()
@@ -158,8 +158,9 @@ final class DockController {
 
     private func observe() {
         registry.onChange = { [weak self] in
-            self?.systemDock.reassertIfManaging()
             self?.reconcilePanels()
+            // Re-asserts the macOS Dock's mode, and follows a new main display.
+            self?.applySystemDockPreference(.reapply)
         }
 
         runningApps.$apps
@@ -173,7 +174,13 @@ final class DockController {
         store.objectWillChange
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in
-                DispatchQueue.main.async { self?.rebuildModel(); self?.reconcilePanels() }
+                DispatchQueue.main.async {
+                    self?.rebuildModel()
+                    self?.reconcilePanels()
+                    // A display's dock edge or on/off state can change what Reserve
+                    // space does with the macOS Dock.
+                    self?.applySystemDockPreference()
+                }
             }
             .store(in: &cancellables)
 
@@ -577,7 +584,11 @@ final class DockController {
     private func hoverPreview(for tile: DockTile) -> HoverPreview? {
         switch tile.kind {
         case .application:
-            guard preferences.windowPreviewMode != .off, tile.isRunning, pid(for: tile) != nil else { return nil }
+            // Not for Jetty Prime's own tile, which opens Settings: raising one of its
+            // own windows through Accessibility from the main thread would wait out
+            // the timeout, since this thread is the one that answers.
+            guard preferences.windowPreviewMode != .off, tile.isRunning, let pid = pid(for: tile),
+                  pid != ProcessInfo.processInfo.processIdentifier else { return nil }
             return .windows
         case .folder:
             return liveURL(for: tile) != nil ? .folder : nil
@@ -1142,11 +1153,19 @@ final class DockController {
                 NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0)
             }
             let running = runningApplication(for: tile)
-            if let running {
+            if let running, running.processIdentifier == ProcessInfo.processInfo.processIdentifier {
+                // Jetty Prime's own tile (Show Dock icon). Hide would hide every dock, and
+                // Force Quit would skip giving the user's macOS Dock settings back.
+                actions.append(DockContextAction(title: "Settings…") { [weak self] in self?.onOpenSettings?() })
+                actions.append(DockContextAction(title: "Quit Jetty Prime", isDestructive: true) {
+                    NSApp.terminate(nil)
+                })
+                actions.append(.separator)
+            } else if let running {
                 if purpose == .menu { actions += dockMenuActions(for: running) }
                 actions.append(DockContextAction(title: "Show") { AppLauncher.activate(running) })
                 actions.append(DockContextAction(title: running.isHidden ? "Unhide" : "Hide") {
-                    if running.isHidden { running.unhide() } else { running.hide() }
+                    if running.isHidden { running.unhide() } else { AppLauncher.hide(running) }
                 })
                 actions.append(DockContextAction(title: "Quit", isDestructive: true) {
                     AppLauncher.quit(running)
@@ -1437,43 +1456,42 @@ final class DockController {
 
     // MARK: System Dock and Reserve space
 
-    /// Applies Hide the macOS Dock and Reserve space (General): restores the macOS Dock
-    /// when management is off, and otherwise puts it in the wanted mode. A switch to
-    /// Reserve space is debounced, so dragging the icon-size slider doesn't restart the
-    /// macOS Dock at every step.
-    private func applySystemDockPreference(immediately: Bool = false) {
+    /// Applies Hide the macOS Dock and Reserve space (General) after a launch, a display
+    /// change or a settings change, as `SystemDockStep` decides.
+    private func applySystemDockPreference(_ occasion: SystemDockStep.Occasion = .settingsChange) {
         systemDockModeWork?.cancel(); systemDockModeWork = nil
-        guard preferences.manageSystemDock else {
-            if systemDock.isManaging { systemDock.restoreSystemDock() }
-            updateReservation()
-            return
-        }
-        let mode = desiredSystemDockMode()
-        guard !systemDock.isManaging || systemDock.mode != mode else {
-            updateReservation()
-            return
-        }
-        guard case .reserving = mode, !immediately else {
+        let step = SystemDockStep.next(occasion: occasion, wantsManagement: preferences.manageSystemDock,
+                                       desired: desiredSystemDockMode(), isManaging: systemDock.isManaging,
+                                       current: systemDock.mode)
+        switch step {
+        case .keep:
+            break
+        case .restore:
+            systemDock.restoreSystemDock()
+        case .manage(let mode):
             systemDock.manage(mode)
-            updateReservation()
+        case .manageAfterPause:
+            let work = DispatchWorkItem { [weak self] in
+                self?.systemDockModeWork = nil
+                self?.applySystemDockPreference(.reapply)
+            }
+            systemDockModeWork = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: work)
             return
         }
-        let work = DispatchWorkItem { [weak self] in
-            guard let self, self.preferences.manageSystemDock else { return }
-            self.systemDockModeWork = nil
-            self.systemDock.manage(self.desiredSystemDockMode())
-            self.updateReservation()
-        }
-        systemDockModeWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: work)
+        updateReservation()
     }
 
     /// Reserve space shows the macOS Dock on the edge of the dock on the main display
     /// (the one with the menu bar, where the macOS Dock sits by default), sized to the
-    /// icons. Otherwise, and when that dock is at the top, the macOS Dock is hidden.
+    /// icons. Otherwise, when that dock is at the top, and when that display has no dock,
+    /// the macOS Dock is hidden.
     private func desiredSystemDockMode() -> SystemDockMode {
-        guard preferences.reserveSpace, let main = NSScreen.screens.first,
-              let orientation = DockOrientation(edge: effectiveAnchor(forUUID: registry.key(for: main)).edge)
+        guard preferences.reserveSpace, let main = NSScreen.screens.first else { return .hidden }
+        let mainUUID = registry.key(for: main)
+        // No dock on the main display (turned off in Displays): nothing to reserve for.
+        guard targetUUIDs().contains(mainUUID),
+              let orientation = DockOrientation(edge: effectiveAnchor(forUUID: mainUUID).edge)
         else { return .hidden }
         return .reserving(orientation, tileSize: ReservedSpace.tileSize(forIconSize: preferences.iconSize))
     }
@@ -1572,7 +1590,7 @@ final class DockController {
         let title = tile.displayName
         DispatchQueue.global(qos: .userInitiated).async {
             if !SystemDockReader.pressHandoffItem(titled: title) {
-                NSLog("Jetty: the macOS Dock no longer offers Handoff for \(title)")
+                NSLog("Jetty: the macOS Dock no longer offers Handoff for %@", title)
             }
         }
     }

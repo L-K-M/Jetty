@@ -31,6 +31,10 @@
 - Spring-loaded folders: hold a dragged file over a folder tile and the folder
   opens in Finder, so you can drop the file inside. This follows the
   spring-loading setting in System Settings ▸ Accessibility ▸ Pointer Control.
+- Running apps that aren't pinned can be sorted by the order you opened them
+  or by name (Settings ▸ General). Leave an app out with Don't Show When
+  Running in its tile's menu, or pick apps in Settings; apps you pin always
+  show.
 - Theme import also reads Invoque themes, and reads Zap themes through Livery
   0.2.0's shared theme reader. A Zap theme with a wrong-typed field, or one
   carrying only less common Zap keys, now imports instead of failing. A Zap or

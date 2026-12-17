@@ -1,4 +1,6 @@
 import SwiftUI
+import AppKit
+import UniformTypeIdentifiers
 import KeycapKit
 
 /// General settings: launch at login, system-Dock management, positioning, and the
@@ -81,6 +83,21 @@ struct GeneralView: View {
                 // Not gated on autoHide: the animation also drives the hotkey dock
                 // toggle, which works with auto-hide off (FAB-U4).
                 Toggle("Show running apps that aren't pinned", isOn: $preferences.showRunningApps)
+                Picker("Order of running apps", selection: $preferences.runningAppsOrder) {
+                    ForEach(RunningAppsOrder.allCases) { Text($0.label).tag($0) }
+                }
+                .disabled(!preferences.showRunningApps)
+                ForEach(preferences.excludedRunningApps, id: \.self) { bundleID in
+                    HStack {
+                        Text("Never shown: \(Self.appName(forBundleID: bundleID))")
+                        Spacer()
+                        Button("Show Again") { preferences.excludedRunningApps.removeAll { $0 == bundleID } }
+                    }
+                }
+                Button("Never Show an App While It Runs…") { excludeApps() }
+                    .disabled(!preferences.showRunningApps)
+                Text("You can also right-click a running app's tile and choose Don’t Show When Running. Apps you pin always show.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
 
             Section("App Clicks") {
@@ -114,6 +131,28 @@ struct GeneralView: View {
     }
 
     @ViewBuilder
+    /// Picks apps that never get a tile just for running.
+    private func excludeApps() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.application]
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        panel.allowsMultipleSelection = true
+        panel.prompt = "Never Show"
+        guard panel.runModal() == .OK else { return }
+        for url in panel.urls {
+            guard let bundleID = Bundle(url: url)?.bundleIdentifier,
+                  !preferences.excludedRunningApps.contains(bundleID) else { continue }
+            preferences.excludedRunningApps.append(bundleID)
+        }
+    }
+
+    /// The app's name as Finder shows it, or its bundle id when it isn't installed.
+    private static func appName(forBundleID bundleID: String) -> String {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return bundleID }
+        let name = FileManager.default.displayName(atPath: url.path)
+        return name.hasSuffix(".app") ? String(name.dropLast(4)) : name
+    }
+
     private func hotkeyRow(_ title: String, binding: Binding<HotkeyBinding>) -> some View {
         hotkeyControls(title, binding: binding)
         // A shortcut saved by an older Jetty may be one the current rule refuses

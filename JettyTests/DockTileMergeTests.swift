@@ -318,4 +318,31 @@ final class DockTileMergeTests: XCTestCase {
         XCTAssertEqual(tiles[0].shortcutIdentifier, "0E1E2E3E-1111-4222-8333-944445555666")
         XCTAssertNil(tiles[1].shortcutName)
     }
+
+    /// The exclude list only removes running-only tiles: an excluded app that is pinned
+    /// keeps its tile and its running dot.
+    func testExcludedRunningAppsOnlyLoseTheirRunningOnlyTile() {
+        let pinned = [finderItem()]
+        let running = [
+            RunningAppInfo(bundleIdentifier: "com.apple.finder", name: "Finder", isActive: false, pid: 1),
+            RunningAppInfo(bundleIdentifier: "com.apple.Safari", name: "Safari", isActive: true, pid: 2),
+            RunningAppInfo(bundleIdentifier: "com.apple.mail", name: "Mail", isActive: false, pid: 3),
+        ]
+        let filter = RunningAppsFilter(excludedBundleIDs: ["com.apple.finder", "com.apple.Safari"], order: .launched)
+        let tiles = DockTileMerge.makeTiles(pinned: pinned, running: running, showRunningApps: true,
+                                            runningFilter: filter, isTrashURL: { _ in false })
+        XCTAssertEqual(tiles.map(\.id), ["app:com.apple.finder", "app:com.apple.mail"])
+        XCTAssertTrue(tiles[0].isRunning)
+    }
+
+    func testRunningOnlyAppsFollowTheChosenOrder() {
+        let running = [
+            RunningAppInfo(bundleIdentifier: "com.apple.Safari", name: "Safari", isActive: false, pid: 2),
+            RunningAppInfo(bundleIdentifier: "com.apple.mail", name: "Mail", isActive: false, pid: 3),
+        ]
+        let tiles = DockTileMerge.makeTiles(pinned: [], running: running, showRunningApps: true,
+                                            runningFilter: RunningAppsFilter(order: .name),
+                                            isTrashURL: { _ in false })
+        XCTAssertEqual(tiles.map(\.displayName), ["Mail", "Safari"])
+    }
 }

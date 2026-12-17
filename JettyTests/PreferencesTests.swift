@@ -238,4 +238,16 @@ final class PreferencesTests: XCTestCase {
         a.showDividerLines = false
         XCTAssertFalse(Preferences(defaults: defaults).showDividerLines)
     }
+
+    func testRunningAppsOrderAndExclusionsPersist() {
+        let defaults = freshDefaults()
+        let a = Preferences(defaults: defaults)
+        XCTAssertEqual(a.runningAppsOrder, .launched)
+        XCTAssertEqual(a.excludedRunningApps, [])
+        a.runningAppsOrder = .name
+        a.excludedRunningApps = ["com.apple.Music"]
+        let b = Preferences(defaults: defaults)
+        XCTAssertEqual(b.runningAppsOrder, .name)
+        XCTAssertEqual(b.excludedRunningApps, ["com.apple.Music"])
+    }
 }

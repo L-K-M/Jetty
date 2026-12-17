@@ -20,10 +20,14 @@ enum DockTileMerge {
     /// sentinel's position (or, if no sentinel is present, appended at the end as a
     /// non-reorderable group). Icons are left nil.
     ///
+    /// `runningFilter` drops and orders the running-but-not-pinned apps only; a pinned
+    /// app's running state always comes from the full `running` list.
+    ///
     /// `isTrashURL` decides whether a pinned folder normalises to the Trash tile. It
     /// defaults to the real, filesystem-backed check; pass a constant to keep a test
     /// independent of the machine it runs on.
     static func makeSlots(pinned: [DockItem], running: [RunningAppInfo], showRunningApps: Bool,
+                          runningFilter: RunningAppsFilter = RunningAppsFilter(),
                           isTrashURL: (URL) -> Bool = TrashLocations.isTrashURL) -> [DockSlot] {
         let runningByBundle: [String: RunningAppInfo] = Dictionary(
             running.compactMap { info in info.bundleIdentifier.map { ($0, info) } },
@@ -38,7 +42,7 @@ enum DockTileMerge {
         // ids (e.g. two running infos sharing a bundle id) would break id-keyed
         // magnification — the trailing icon stops zooming. Keep the first of any id.
         var seenRunningIDs = Set<String>()
-        let runningOnly: [DockTile] = running.compactMap { info in
+        let runningOnly: [DockTile] = runningFilter.apply(to: running).compactMap { info in
             if let b = info.bundleIdentifier, pinnedAppBundleIDs.contains(b) { return nil }
             // Same rule as `runningByBundle` above, which this deliberately reuses: on a
             // relaunch race the first info can be the inactive one, and keeping it would
@@ -148,8 +152,9 @@ enum DockTileMerge {
 
     /// Flat tiles in render order (derived from `makeSlots`). Kept for unit tests.
     static func makeTiles(pinned: [DockItem], running: [RunningAppInfo], showRunningApps: Bool,
+                         runningFilter: RunningAppsFilter = RunningAppsFilter(),
                          isTrashURL: (URL) -> Bool = TrashLocations.isTrashURL) -> [DockTile] {
         makeSlots(pinned: pinned, running: running, showRunningApps: showRunningApps,
-                  isTrashURL: isTrashURL).flatMap { $0.tiles }
+                  runningFilter: runningFilter, isTrashURL: isTrashURL).flatMap { $0.tiles }
     }
 }

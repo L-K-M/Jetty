@@ -171,9 +171,11 @@ final class DockModel: ObservableObject {
 
     /// Rebuilds `slots`/`tiles` from the current pinned items + running apps and
     /// resolves icons (cached, bounded — BUG-8).
-    func rebuild(pinned: [DockItem], running: [RunningAppInfo], showRunningApps: Bool) {
+    func rebuild(pinned: [DockItem], running: [RunningAppInfo], showRunningApps: Bool,
+                 runningFilter: RunningAppsFilter = RunningAppsFilter()) {
         let now = Date().timeIntervalSinceReferenceDate
-        let built = DockTileMerge.makeSlots(pinned: pinned, running: running, showRunningApps: showRunningApps)
+        let built = DockTileMerge.makeSlots(pinned: pinned, running: running, showRunningApps: showRunningApps,
+                                            runningFilter: runningFilter)
         slots = built.map { slot in
             DockSlot(id: slot.id, itemID: slot.itemID,
                       tiles: slot.tiles.map { tile in

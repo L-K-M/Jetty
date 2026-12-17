@@ -70,6 +70,8 @@ final class Preferences: ObservableObject {
         static let hideDelayMs = 350.0
         static let hideDistance = 12.0
         static let showRunningApps = true
+        static let runningAppsOrder = RunningAppsOrder.launched
+        static let excludedRunningApps: [String] = []
         static let manageSystemDock = true
         static let animationMs = 140.0
         // Clicks. Plain, ⇧ and ⌘ keep Jetty's original behaviour; ⌥ and ⌥⌘
@@ -145,6 +147,8 @@ final class Preferences: ObservableObject {
         static let hideDelayMs = "hideDelayMs"
         static let hideDistance = "hideDistance"
         static let showRunningApps = "showRunningApps"
+        static let runningAppsOrder = "runningAppsOrder"
+        static let excludedRunningApps = "excludedRunningApps"
         static let manageSystemDock = "manageSystemDock"
         static let animationMs = "animationMs"
         static let appClickAction = "appClickAction"
@@ -224,6 +228,9 @@ final class Preferences: ObservableObject {
     /// hide countdown starts.
     @Published var hideDistance: Double { didSet { defaults.set(hideDistance, forKey: Key.hideDistance) } }
     @Published var showRunningApps: Bool { didSet { defaults.set(showRunningApps, forKey: Key.showRunningApps) } }
+    @Published var runningAppsOrder: RunningAppsOrder { didSet { defaults.set(runningAppsOrder.rawValue, forKey: Key.runningAppsOrder) } }
+    /// Bundle ids of apps that never get a tile just for running (a pinned one still shows).
+    @Published var excludedRunningApps: [String] { didSet { defaults.set(excludedRunningApps, forKey: Key.excludedRunningApps) } }
     @Published var manageSystemDock: Bool { didSet { defaults.set(manageSystemDock, forKey: Key.manageSystemDock) } }
     @Published var animationMs: Double { didSet { defaults.set(animationMs, forKey: Key.animationMs) } }
 
@@ -342,6 +349,8 @@ final class Preferences: ObservableObject {
         hideDelayMs = Self.clamp(double(Key.hideDelayMs, d.hideDelayMs), 0, 2000)
         hideDistance = Self.clamp(double(Key.hideDistance, d.hideDistance), 0, 200)
         showRunningApps = bool(Key.showRunningApps, d.showRunningApps)
+        runningAppsOrder = RunningAppsOrder(rawValue: string(Key.runningAppsOrder, d.runningAppsOrder.rawValue)) ?? d.runningAppsOrder
+        excludedRunningApps = defaults.stringArray(forKey: Key.excludedRunningApps) ?? d.excludedRunningApps
         manageSystemDock = bool(Key.manageSystemDock, d.manageSystemDock)
         animationMs = Self.clamp(double(Key.animationMs, d.animationMs), 0, 600)
 

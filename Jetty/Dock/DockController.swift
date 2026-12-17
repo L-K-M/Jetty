@@ -252,7 +252,8 @@ final class DockController {
         return (
             reconcile: [p.edge.rawValue, p.alignment.rawValue, String(p.offset),
                         String(p.inset)].joined(separator: "|"),
-            model: [String(p.showRunningApps), p.trashIconStyle.rawValue].joined(separator: "|"),
+            model: [String(p.showRunningApps), p.trashIconStyle.rawValue, p.runningAppsOrder.rawValue,
+                    p.excludedRunningApps.joined(separator: ",")].joined(separator: "|"),
             layout: [String(p.iconSize), String(p.tileSpacing), String(p.magnificationEnabled),
                      String(p.magnification), String(p.autoHide), p.revealTrigger.rawValue,
                      // The face style/zoom, hover labels and the launch bounce all
@@ -271,7 +272,9 @@ final class DockController {
         updateTrashMonitoring()
         model.setTrashIconStyle(preferences.trashIconStyle)
         model.rebuild(pinned: store.items, running: runningApps.apps,
-                      showRunningApps: preferences.showRunningApps)
+                      showRunningApps: preferences.showRunningApps,
+                      runningFilter: RunningAppsFilter(excludedBundleIDs: Set(preferences.excludedRunningApps),
+                                                       order: preferences.runningAppsOrder))
         relayoutPanels()
         updateLiveStats()
     }
@@ -1104,6 +1107,12 @@ final class DockController {
             } else if appURL != nil {
                 actions.append(DockContextAction(title: "Keep in Dock") { [weak self] in self?.pin(tile) })
             }
+            // A running-only tile can be left out for good (Settings ▸ General lists them).
+            if tile.itemID == nil, let bundleID {
+                actions.append(DockContextAction(title: "Don’t Show When Running") { [weak self] in
+                    self?.excludeFromRunningApps(bundleID)
+                })
+            }
             // Offer the item exactly when Cmd-click could resolve a URL, so both
             // entry points stay symmetric.
             if showInFinderURL(for: tile) != nil {
@@ -1279,6 +1288,11 @@ final class DockController {
         NSApp.activate(ignoringOtherApps: true)
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         PowerCommandRunner.run(.emptyTrash)
+    }
+
+    private func excludeFromRunningApps(_ bundleID: String) {
+        guard !preferences.excludedRunningApps.contains(bundleID) else { return }
+        preferences.excludedRunningApps.append(bundleID)
     }
 
     private func pin(_ tile: DockTile) {

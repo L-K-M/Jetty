@@ -385,6 +385,10 @@ computed by `DockModel` from `DockDocument` + `RunningAppsModel`. Running apps s
 An app's own custom Dock menu cannot be read cross-process, so Jetty synthesizes only
 the lifecycle and pinning actions it can target reliably.
 
+- **Running apps that aren't pinned** pass through the pure `RunningAppsFilter`
+  (General ▸ order opened or by name; an exclude list fed by Settings and the
+  tile menu's Don't Show When Running). It only drops running-only tiles: an
+  excluded app that is pinned keeps its tile and running dot.
 - **Running & launching indicators** come from `NSWorkspace.runningApplications`
   (filtered to `activationPolicy == .regular`) plus `didLaunch`/`didTerminate`/
   `didActivate`/`didHide` notifications — exactly how uBar/ActiveDock drive theirs.

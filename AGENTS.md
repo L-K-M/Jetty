@@ -99,7 +99,8 @@ GUI session.
 Mirrors `PLAN.md §11`:
 
 - `Model/` — Codable model (`DockDocument`, `DockItem`, `DockAnchor`, `DockEdge`/
-  `DockAlignment`, `AppearancePreset`), `Preferences` and the UI enums. The colour
+  `DockAlignment`, `AppearancePreset`), `Preferences` and the UI enums, and the pure
+  `RunningAppsFilter` (exclude list and order for running-only tiles). The colour
   storage format (`RGBA8`, `#RRGGBB[AA]`) comes from LiveryCore and its
   `NSColor`/`Color` bridge from LiveryKit.
 - `Store/` — `DockStore` (JSON load/save, atomic/debounced, `.bak`), `BookmarkResolver`
@@ -237,7 +238,7 @@ feature: two tiles pointing at one app are allowed to differ.
   `ExpressionEvaluator`, `UnitConverter`, `CurrencyService`, `MenuCommand`,
   `FolderStack`, `SystemStats`/`WeatherService`, `NowPlayingService.parse`,
   `HotkeyBinding`, the click slots and `AppClickAction` plans, `ShortcutsCLI`
-  parsing, `TrashDrop` plans, `SpringLoading` settings, Codable +
+  parsing, `TrashDrop` plans, `SpringLoading` settings, `RunningAppsFilter`, Codable +
   forward-compat, `Preferences` clamping and the
   `AppearancePreset` round-trip. The shared packages test their own code.
 - `AppDelegate.applicationDidFinishLaunching` is guarded by `isRunningTests`, so the

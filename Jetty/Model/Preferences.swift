@@ -74,6 +74,7 @@ final class Preferences: ObservableObject {
         static let runningAppsOrder = RunningAppsOrder.launched
         static let excludedRunningApps: [String] = []
         static let manageSystemDock = true
+        static let showDockIcon = false
         static let animationMs = 140.0
         // Clicks. Plain, ⇧ and ⌘ keep Jetty's original behaviour; ⌥ and ⌥⌘
         // follow the macOS Dock.
@@ -153,6 +154,7 @@ final class Preferences: ObservableObject {
         static let runningAppsOrder = "runningAppsOrder"
         static let excludedRunningApps = "excludedRunningApps"
         static let manageSystemDock = "manageSystemDock"
+        static let showDockIcon = "showDockIcon"
         static let animationMs = "animationMs"
         static let appClickAction = "appClickAction"
         static let appOptionClickAction = "appOptionClickAction"
@@ -239,6 +241,9 @@ final class Preferences: ObservableObject {
     /// Bundle ids of apps that never get a tile just for running (a pinned one still shows).
     @Published var excludedRunningApps: [String] { didSet { defaults.set(excludedRunningApps, forKey: Key.excludedRunningApps) } }
     @Published var manageSystemDock: Bool { didSet { defaults.set(manageSystemDock, forKey: Key.manageSystemDock) } }
+    /// Gives Jetty Prime a Dock icon, a place in the app switcher and a menu bar while
+    /// it's active (the `.regular` activation policy). Off, it stays a menu-bar app.
+    @Published var showDockIcon: Bool { didSet { defaults.set(showDockIcon, forKey: Key.showDockIcon) } }
     @Published var animationMs: Double { didSet { defaults.set(animationMs, forKey: Key.animationMs) } }
 
     // MARK: Clicks
@@ -362,6 +367,7 @@ final class Preferences: ObservableObject {
         runningAppsOrder = RunningAppsOrder(rawValue: string(Key.runningAppsOrder, d.runningAppsOrder.rawValue)) ?? d.runningAppsOrder
         excludedRunningApps = defaults.stringArray(forKey: Key.excludedRunningApps) ?? d.excludedRunningApps
         manageSystemDock = bool(Key.manageSystemDock, d.manageSystemDock)
+        showDockIcon = bool(Key.showDockIcon, d.showDockIcon)
         animationMs = Self.clamp(double(Key.animationMs, d.animationMs), 0, 600)
 
         appClickAction = AppClickAction(rawValue: string(Key.appClickAction, d.appClickAction.rawValue)) ?? d.appClickAction

@@ -636,6 +636,11 @@ pairwise matrix unless a full cross-product is required for a release blocker.
   imported folder in Finder keeps its tile working (fresh bookmark); a theme or
   `dock.json` is refused as not a layout; Cancel changes nothing; a layout edited to
   hold an unknown item kind says how many items are left out.
+- Show Dock icon: on, Jetty Prime appears in ⌘-Tab, the macOS Dock (with Restore
+  System Dock) and its own dock's running apps, at launch too; clicking its tile opens
+  Settings, and closing Settings keeps the icon. Off with Settings open, the icon
+  stays until Settings closes; off with Settings closed, it goes at once. The Show,
+  Hide and Toggle Dock Icon actions in Shortcuts do the same and are saved.
 - Signed release: mount the DMG, inspect contents, verify Team ID, entitlements,
   notarization, and quarantine; update; normal quit restore; force-termination recovery.
 - Jetty Prime naming (display name only; the bundle is still Jetty.app): About, both

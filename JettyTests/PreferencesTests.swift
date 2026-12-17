@@ -251,6 +251,14 @@ final class PreferencesTests: XCTestCase {
         XCTAssertEqual(b.excludedRunningApps, ["com.apple.Music"])
     }
 
+    func testDockIconIsOffByDefaultAndPersists() {
+        let defaults = freshDefaults()
+        let a = Preferences(defaults: defaults)
+        XCTAssertFalse(a.showDockIcon)
+        a.showDockIcon = true
+        XCTAssertTrue(Preferences(defaults: defaults).showDockIcon)
+    }
+
     func testShiftKeepsTheDockHiddenByDefault() {
         let defaults = freshDefaults()
         let a = Preferences(defaults: defaults)

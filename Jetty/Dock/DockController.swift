@@ -15,6 +15,10 @@ final class DockController {
     private let systemDock: SystemDockController
     let model = DockModel()
 
+    /// Opens Settings. Clicking Jetty Prime's own tile (shown with **Show Dock icon**)
+    /// calls it, as reopening the app does.
+    var onOpenSettings: (() -> Void)?
+
     private let hoverMonitor = EdgeHoverMonitor()
     private let trashMonitor = TrashMonitor()
     private let responsivenessMonitor = AppResponsivenessMonitor()
@@ -81,6 +85,7 @@ final class DockController {
         if !store.loadedFromDisk && store.items.isEmpty { seedDefaultItems() }
         ensureRunningSentinel()
         wireModelCallbacks()
+        applyDockIconPreference()
 
         if preferences.manageSystemDock { systemDock.hideSystemDock() }
 
@@ -212,6 +217,8 @@ final class DockController {
     }
 
     private func applyPreferenceChange() {
+        applyDockIconPreference()
+
         // The system-Dock management toggle (cheap, always checked).
         if preferences.manageSystemDock {
             if !systemDock.isManaging { systemDock.hideSystemDock() }
@@ -703,6 +710,13 @@ final class DockController {
         if tile.kind != .folder { folderStack.close() }
         switch tile.kind {
         case .application:
+            // Jetty Prime's own tile (Show Dock icon): opening Settings is the one
+            // useful thing a click can do, as when the app is opened again.
+            if let ownBundleID = Bundle.main.bundleIdentifier, tile.bundleIdentifier == ownBundleID,
+               let onOpenSettings {
+                onOpenSettings()
+                return
+            }
             performAppClick(preferences[keyPath: AppClickSlot(modifiers).preference], on: tile)
         case .folder:
             performFolderClick(preferences[keyPath: FolderClickSlot(modifiers).preference], on: tile)
@@ -1377,6 +1391,26 @@ final class DockController {
     func showAllDocks() {
         setDocksHeldHidden(false)
         panels.values.forEach { $0.reveal() }
+    }
+
+    // MARK: Dock icon
+
+    /// Show Dock icon (General, Shortcuts). Saved, so it outlasts a relaunch.
+    func setShowsDockIcon(_ show: Bool) {
+        preferences.showDockIcon = show
+    }
+
+    func toggleDockIcon() {
+        preferences.showDockIcon.toggle()
+    }
+
+    /// Applies Show Dock icon: Jetty Prime switches to the `.regular` policy and lists
+    /// itself among the running apps, like any app with a Dock icon.
+    private func applyDockIconPreference() {
+        let show = preferences.showDockIcon
+        guard show != NSApplication.showsDockIcon || show != runningApps.includesOwnApp else { return }
+        NSApp.applyDockIconPreference(show)
+        runningApps.includesOwnApp = show
     }
 
     func openJettyMenu() {

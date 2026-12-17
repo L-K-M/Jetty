@@ -53,6 +53,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         didStart = true
         installMainMenu()
         setUpStatusItem()
+        controller.onOpenSettings = { [weak self] in self?.settingsWindow.show() }
         controller.start()
         DockIntentTarget.controller = controller
         updateChecker.start()

@@ -12,8 +12,11 @@ struct GeneralView: View {
 
     var body: some View {
         Form {
-            Section("Startup") {
+            Section("App") {
                 Toggle("Launch Jetty Prime at login", isOn: $preferences.launchAtLogin)
+                Toggle("Show Jetty Prime's icon in the Dock", isOn: $preferences.showDockIcon)
+                Text("Jetty Prime then also shows in the app switcher (⌘-Tab) and among your dock's running apps, and has a menu bar while it's active. Click its icon to open Settings. Off, it stays a menu bar app.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
 
             Section("System Dock") {

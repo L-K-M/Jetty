@@ -48,6 +48,8 @@ Zap, and Top Drawer all draw it.
   Shortcuts actions can hide, show and toggle the docks.
 - **Running apps your way.** Sort the running apps you haven't pinned by the order you
   opened them or by name, and leave out the ones you never want to see.
+- **A Dock icon if you want one.** Jetty Prime runs from the menu bar; turn on its
+  Dock icon to find it in ⌘-Tab and among your running apps (General ▸ App).
 - **Take your dock with you.** Export the dock's items to a file and import them on
   another Mac or user account (Settings ▸ Items ▸ Layout).
 - **Multi-monitor** aware.

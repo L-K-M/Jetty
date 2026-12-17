@@ -45,6 +45,10 @@
   or by name (Settings ▸ General). Leave an app out with Don't Show When
   Running in its tile's menu, or pick apps in Settings; apps you pin always
   show.
+- Show Jetty Prime's icon in the Dock with Settings ▸ General ▸ App. It then
+  also shows in the app switcher and among your dock's running apps, and has a
+  menu bar while it's active; clicking its icon opens Settings. Shortcuts
+  actions show, hide or toggle the icon. It's off by default, as before.
 - Save your dock's items to a file with Settings ▸ Items ▸ Layout ▸ Export…,
   and load them on another Mac or user account with Import…. Files and folders
   in your home folder are found in the new home folder. Placement and

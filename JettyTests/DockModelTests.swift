@@ -139,4 +139,27 @@ final class DockModelTests: XCTestCase {
         model.setShortcutRunning(false, itemID: item.id)
         XCTAssertFalse(model.hasLaunchingTiles)
     }
+
+    /// Hide All Docks lasts until an explicit toggle or Show All Docks ends it; the
+    /// edge and Shift never do (verified by hand, see REVIEW.md).
+    func testExplicitShowEndsHideAllDocks() throws {
+        let suite = "JettyTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("JettyHideAll-\(UUID().uuidString)", isDirectory: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let controller = DockController(
+            store: DockStore(fileURL: folder.appendingPathComponent("dock.json"), debounce: 0),
+            preferences: Preferences(defaults: defaults), registry: DisplayRegistry(),
+            runningApps: RunningAppsModel(), systemDock: SystemDockController(ourDefaults: defaults))
+        XCTAssertFalse(controller.docksHeldHidden)
+        controller.setDocksHeldHidden(true)
+        XCTAssertTrue(controller.docksHeldHidden)
+        controller.toggleAllDocks()
+        XCTAssertFalse(controller.docksHeldHidden)
+        controller.setDocksHeldHidden(true)
+        controller.showAllDocks()
+        XCTAssertFalse(controller.docksHeldHidden)
+    }
 }

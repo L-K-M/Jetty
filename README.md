@@ -43,6 +43,9 @@ Zap, and Top Drawer all draw it.
   more than one if you like.
 - **Spring-loaded folders.** Hold a dragged file over a folder tile and the folder opens
   in Finder, following your spring-loading setting.
+- **Stays out of the way.** Hold Shift at the screen edge to keep the dock hidden, or
+  choose Hide All Docks in the menu bar to keep it hidden until you want it back.
+  Shortcuts actions can hide, show and toggle the docks.
 - **Running apps your way.** Sort the running apps you haven't pinned by the order you
   opened them or by name, and leave out the ones you never want to see.
 - **Multi-monitor** aware.

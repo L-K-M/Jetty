@@ -14,8 +14,11 @@ private final class DockHostingView: NSHostingView<DockView> {
 /// edge-hover monitor can't reveal mid-drag) and the parked dock panel is
 /// click-through while hidden (so it isn't itself a drag destination). See PLAN.md §4.
 private final class DragRevealSensorView: NSView {
-    var onDragEnter: (() -> Void)?
+    /// Asked as a drag enters: reveal the dock and answer true, or answer false to let
+    /// the drag pass by (Shift held, or every dock kept hidden).
+    var onDragEnter: (() -> Bool)?
     var onDropURLs: (([URL]) -> Void)?
+    private var acceptsDrag = false
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -24,11 +27,11 @@ private final class DragRevealSensorView: NSView {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        onDragEnter?()
-        return .copy
+        acceptsDrag = onDragEnter?() ?? false
+        return acceptsDrag ? .copy : []
     }
-    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { .copy }
-    override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool { true }
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { acceptsDrag ? .copy : [] }
+    override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool { acceptsDrag }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         let urls = sender.draggingPasteboard.readObjects(
@@ -145,7 +148,7 @@ final class DockPanelController {
 
     func showInitial() {
         recomputeFrames()
-        isRevealed = !preferences.autoHide
+        isRevealed = !preferences.autoHide && !isHeldHidden
         applyRevealState(animated: false)
         updateDragSensor()
         panel.orderFrontRegardless()
@@ -216,6 +219,27 @@ final class DockPanelController {
     /// outside the reveal zone / dock frame.
     private var suppressEdgeReveal = false
 
+    /// Set while the user keeps every dock hidden (menu bar ▸ Hide All Docks): only an
+    /// explicit toggle, which ends that, reveals the dock. Hides it when set.
+    var isHeldHidden = false {
+        didSet { if isHeldHidden && !oldValue { hideForToggle() } }
+    }
+
+    /// Whether the automatic reveals (the pointer at the edge, a file drag reaching it)
+    /// are held off: every dock is kept hidden, or Shift is down (General ▸ Hold Shift
+    /// to keep the dock hidden). Explicit toggles still reveal: a toggle hotkey may
+    /// itself include Shift.
+    private var automaticRevealHeldOff: Bool {
+        isHeldHidden || (preferences.shiftKeepsDockHidden && NSEvent.modifierFlags.contains(.shift))
+    }
+
+    /// Reveals the dock unless automatic reveals are held off; answers whether it did.
+    private func revealAutomatically() -> Bool {
+        guard !automaticRevealHeldOff else { return false }
+        reveal()
+        return true
+    }
+
     private func hideIgnoringAutoHide(animated: Bool = true) {
         revealWork?.cancel(); revealWork = nil
         guard isRevealed else { return }
@@ -262,7 +286,7 @@ final class DockPanelController {
                 } else {
                     scheduleHide()
                 }
-            } else if pointerCrossedDockEdge(point, band: 24) {
+            } else if pointerCrossedDockEdge(point, band: 24), !automaticRevealHeldOff {
                 revealWork?.cancel(); revealWork = nil
                 reveal()
             } else {
@@ -282,7 +306,7 @@ final class DockPanelController {
             } else {
                 scheduleHide()
             }
-        } else if pointerInRevealZone(point) {
+        } else if pointerInRevealZone(point), !automaticRevealHeldOff {
             // Slamming the pointer to the physical screen edge over the dock is
             // unambiguous intent — reveal immediately, bypassing the hover delay. A
             // mere near-edge hover still uses the short delay (avoids accidental pops).
@@ -304,7 +328,11 @@ final class DockPanelController {
 
     private func scheduleReveal() {
         guard revealWork == nil else { return }
-        let work = DispatchWorkItem { [weak self] in self?.revealWork = nil; self?.reveal() }
+        let work = DispatchWorkItem { [weak self] in
+            self?.revealWork = nil
+            // Shift may have gone down during the delay.
+            _ = self?.revealAutomatically()
+        }
         revealWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + preferences.revealDelayMs / 1000.0, execute: work)
     }
@@ -590,7 +618,7 @@ final class DockPanelController {
         p.hidesOnDeactivate = false
         p.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary]
         let view = DragRevealSensorView(frame: .zero)
-        view.onDragEnter = { [weak self] in self?.reveal() }
+        view.onDragEnter = { [weak self] in self?.revealAutomatically() ?? false }
         view.onDropURLs = { [weak self] urls in self?.reveal(); self?.onDropToPin?(urls) }
         p.contentView = view
         return p

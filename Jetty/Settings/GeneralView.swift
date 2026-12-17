@@ -57,6 +57,8 @@ struct GeneralView: View {
                     ForEach(RevealTrigger.allCases) { Text($0.label).tag($0) }
                 }
                 .disabled(!preferences.autoHide)
+                Toggle("Hold Shift to keep the dock hidden at the edge", isOn: $preferences.shiftKeepsDockHidden)
+                    .disabled(!preferences.autoHide || !preferences.revealTrigger.allowsEdgeHover)
                 HStack {
                     Text("Reveal delay")
                     Slider(value: $preferences.revealDelayMs, in: 0...600)

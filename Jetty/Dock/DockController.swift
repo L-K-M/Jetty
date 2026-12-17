@@ -238,7 +238,7 @@ final class DockController {
         // dock was hidden re-applied the hidden (click-through) transform forever —
         // edge hover is gated on `autoHide`, and nothing else calls `reveal()`.
         // `reveal()` no-ops when already revealed, so this is idempotent.
-        if !preferences.autoHide {
+        if !preferences.autoHide && !docksHeldHidden {
             panels.values.forEach { $0.reveal(animated: false) }
         }
     }
@@ -432,6 +432,7 @@ final class DockController {
                 panel.onReveal = { [weak self] in self?.refreshTrashState(throttle: true) }
                 panel.onHidden = { [weak self] in self?.handlePanelHidden(displayUUID: uuid) }
                 panels[uuid] = panel
+                panel.isHeldHidden = docksHeldHidden
                 panel.showInitial()
                 // The pointer may already be resting in the new panel's reveal zone
                 // (hot-plug, or a settings change that recreated panels): the edge
@@ -1335,11 +1336,35 @@ final class DockController {
     /// all. Toggling each panel independently would swap mixed states (hide the one the
     /// pointer revealed while revealing the rest) — not what the user means (M34).
     func toggleAllDocks() {
+        // An explicit toggle ends Hide All Docks.
+        if docksHeldHidden {
+            showAllDocks()
+            return
+        }
         if panels.values.contains(where: { $0.isRevealed }) {
             panels.values.forEach { $0.hideForToggle() }
         } else {
             panels.values.forEach { $0.reveal() }
         }
+    }
+
+    /// Hide All Docks (menu bar, Shortcuts): every dock stays hidden, even at the
+    /// screen edge, until shown again. Not saved, so a relaunch shows the docks.
+    private(set) var docksHeldHidden = false
+
+    func setDocksHeldHidden(_ held: Bool) {
+        guard held != docksHeldHidden else { return }
+        docksHeldHidden = held
+        panels.values.forEach { $0.isHeldHidden = held }
+        if !held && !preferences.autoHide {
+            panels.values.forEach { $0.reveal() }
+        }
+    }
+
+    /// Shows every dock now, ending Hide All Docks.
+    func showAllDocks() {
+        setDocksHeldHidden(false)
+        panels.values.forEach { $0.reveal() }
     }
 
     func openJettyMenu() {

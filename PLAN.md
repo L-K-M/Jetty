@@ -256,6 +256,12 @@ window.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliar
   delay; or (b) the user presses the optional global **toggle hotkey** (Carbon — no
   permission). It **hides** on pointer-leave (with a grace delay), after launching an item
   (configurable), or on `Esc`.
+- **Holding off a reveal.** With Shift down (General ▸ Hold Shift to keep the dock
+  hidden, on by default) the edge and a file drag reaching it don't reveal the dock;
+  the current modifier state comes from `NSEvent.modifierFlags`, no key monitor.
+  **Hide All Docks** (menu bar, or the Shortcuts actions in `Intents/`) keeps every
+  dock hidden, even with auto-hide off, until Toggle Dock, the toggle hotkey or Show
+  All Docks shows them. It isn't saved, so a relaunch shows the docks.
 - **Overlaps, never reserves.** On reveal the content slides in *over* whatever is there.
   No window is moved. This is the explicit product choice that removes the Accessibility
   dependency and the non-AX-app failure mode.

@@ -250,4 +250,12 @@ final class PreferencesTests: XCTestCase {
         XCTAssertEqual(b.runningAppsOrder, .name)
         XCTAssertEqual(b.excludedRunningApps, ["com.apple.Music"])
     }
+
+    func testShiftKeepsTheDockHiddenByDefault() {
+        let defaults = freshDefaults()
+        let a = Preferences(defaults: defaults)
+        XCTAssertTrue(a.shiftKeepsDockHidden)
+        a.shiftKeepsDockHidden = false
+        XCTAssertFalse(Preferences(defaults: defaults).shiftKeepsDockHidden)
+    }
 }

@@ -31,6 +31,12 @@
 - Spring-loaded folders: hold a dragged file over a folder tile and the folder
   opens in Finder, so you can drop the file inside. This follows the
   spring-loading setting in System Settings ▸ Accessibility ▸ Pointer Control.
+- Hold Shift while moving the pointer to the edge to keep the dock hidden, for
+  example while selecting text near the edge. Turn this off in Settings ▸
+  General.
+- Hide All Docks in the menu-bar menu keeps every dock hidden, even at the
+  screen edge, until you choose Toggle Dock or press the toggle shortcut. The
+  Shortcuts app gets Hide All Docks, Show All Docks and Toggle Docks actions.
 - Running apps that aren't pinned can be sorted by the order you opened them
   or by name (Settings ▸ General). Leave an app out with Don't Show When
   Running in its tile's menu, or pick apps in Settings; apps you pin always

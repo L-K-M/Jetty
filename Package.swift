@@ -105,6 +105,7 @@ let package = Package(
                 "Widgets/WeatherWidgetView.swift",
                 "Widgets/WorldClockWidgetView.swift",
                 "Windows",
+                "Intents",
             ],
             sources: [
                 "Screens/DockLayout.swift",

@@ -607,6 +607,13 @@ pairwise matrix unless a full cross-product is required for a release blocker.
   folder tile opens it in Finder after the system delay, not when only passing over;
   never with spring-loading off in System Settings; dropping before the delay still
   pins as before.
+- Hiding: with Shift held, the pointer at the edge and a file drag to the edge don't
+  reveal the dock (and a reveal pending during the delay is dropped); off in General,
+  Shift no longer matters; a toggle hotkey that includes Shift still reveals. Hide All
+  Docks hides every display's dock, keeps them hidden at the edge, with auto-hide
+  off, after a display is plugged in and after a settings change; Toggle Dock, the
+  hotkey and the Shortcuts actions (Hide, Show, Toggle Docks; listed in the Shortcuts
+  app after one launch) behave as named, with Jetty Prime running and not running.
 - Running apps: Order opened and Name reorder the running-only tiles live; Don't Show
   When Running removes the tile at once and adds the app to Settings ▸ General; Show
   Again brings it back while it runs; an excluded app that is pinned keeps its tile

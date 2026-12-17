@@ -137,6 +137,9 @@ Mirrors `PLAN.md §11`:
   raise/minimize), `WindowPeek` + `WindowPeekController` (the hover popover panel).
   The default window-name mode is permission-free; live thumbnails need Screen
   Recording; raising/minimizing a specific window needs Accessibility.
+- `Intents/` — App Intents for the Shortcuts app (Hide/Show/Toggle Docks), run
+  inside the app, so no Automation permission. Darwin-only, excluded from the
+  Linux package.
 - `Common/` — `ActivationPolicy`, `LRUImageCache`/`IconCache`, `TileAccent`
   (dominant-color glow) and `Poof`. The panel background (Liquid Glass with its
   fallback) and the retro decorations come from LiveryKit.

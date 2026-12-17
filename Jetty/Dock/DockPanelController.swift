@@ -454,8 +454,11 @@ final class DockPanelController {
             across = max(across, DockLayout.labelHeadroom(iconSize: icon))
         }
         // An opening app's tile bounces toward screen center; without room the panel
-        // bounds would clip the bounce.
-        if preferences.bounceWhileLaunching {
+        // bounds would clip the bounce. Only while a tile bounces: the headroom is
+        // transparent but still takes clicks meant for the windows behind it, so it
+        // can't stay. `DockController` relayouts when the first launch starts and
+        // the last one ends.
+        if preferences.bounceWhileLaunching, model.hasLaunchingTiles {
             across = max(across, DockLayout.launchBounceHeadroom(iconSize: icon, magnification: magFactor))
         }
         guard along > 0 || across > 0 else { return base }

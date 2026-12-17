@@ -120,6 +120,12 @@ final class DockModel: ObservableObject {
         return launchingBundleIDs.contains(bundleID)
     }
 
+    /// Whether any tile in the dock is bouncing, so the panel budgets room for the
+    /// bounce only while it's needed.
+    var hasLaunchingTiles: Bool {
+        !launchingBundleIDs.isEmpty && tiles.contains(where: isLaunching)
+    }
+
     /// The currently resolved Trash fullness, pushed by the controller's
     /// `TrashStateResolver` pipeline (probe → Finder Automation → honest default;
     /// see TRASH.md). `.unknown` renders the empty can by policy. Never probed

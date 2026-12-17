@@ -37,6 +37,8 @@ final class DockController {
     private var launchObservers: [NSObjectProtocol] = []
     /// Per bundle id, the give-up timer for a bouncing tile.
     private var launchBounceTimeouts: [String: DispatchWorkItem] = [:]
+    /// Per bundle id, the watch on a launching app (see `endLaunchBounceWhenFinished`).
+    private var launchObservations: [String: [NSKeyValueObservation]] = [:]
 
     /// Last-seen "structural" preference signatures, so a preference mutation only
     /// does the work it actually needs: pure-appearance tweaks (opacity/tint/corner/
@@ -150,6 +152,17 @@ final class DockController {
             .sink { [weak self] _ in
                 DispatchQueue.main.async { self?.applyPreferenceChange() }
             }
+            .store(in: &cancellables)
+
+        // The panels make room for a bouncing tile only while one bounces
+        // (`DockPanelController.contentSize`). `receive(on:)` comes first so the
+        // check reads the stored value; `@Published` emits before it stores.
+        model.$launchingBundleIDs
+            .receive(on: RunLoop.main)
+            .map { [weak self] _ in self?.model.hasLaunchingTiles ?? false }
+            .removeDuplicates()
+            .dropFirst()
+            .sink { [weak self] _ in self?.relayoutPanels() }
             .store(in: &cancellables)
 
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
@@ -751,17 +764,22 @@ final class DockController {
 
         switch plan.primary {
         case .launch:
-            guard let appURL else { break }
+            guard let appURL else { return }
             let bundleID = tile.bundleIdentifier
             beginLaunchBounce(bundleID: bundleID)
             AppLauncher.launchApplication(at: appURL) { [weak self] app, error in
-                // Launch Services answers once the launch has started. A failed
-                // launch, or an app that turns out to be running already, stops
-                // bouncing here; the rest stop when the app finishes launching.
-                if error != nil || app?.isFinishedLaunching == true {
+                // Launch Services answers once the launch has started, often before
+                // the app has finished launching.
+                guard error == nil, let app else {
                     self?.endLaunchBounce(bundleID: bundleID)
+                    return
                 }
+                self?.endLaunchBounceWhenFinished(app, bundleID: bundleID)
+                // Hide only once something actually opened: a launch that failed
+                // (a deleted app, an unmounted drive) must not hide the apps around it.
+                Self.hide(plan.hiding, previous: previous, keeping: app)
             }
+            return
         case .activate(let allWindows):
             if let running { AppLauncher.activate(running, allWindows: allWindows) }
         case .reopen(let allWindows):
@@ -771,18 +789,30 @@ final class DockController {
         case .quit:
             if let running { AppLauncher.quit(running) }
         case .showInFinder:
-            if let url = showInFinderURL(for: tile) { revealInFinder(url) }
+            if let url = showInFinderURL(for: tile) {
+                revealInFinder(url)
+            } else if let running {
+                // A process with no app bundle has nothing to show in Finder; bring it
+                // forward instead, as ⌘-click always did.
+                AppLauncher.activate(running)
+            }
         case .nothing:
             break
         }
 
-        switch plan.hiding {
+        Self.hide(plan.hiding, previous: previous, keeping: running)
+    }
+
+    /// A click action's hiding step (⌥-click's Hide Previous, ⌥⌘-click's Hide Others).
+    private static func hide(_ hiding: AppClickPlan.Hiding, previous: NSRunningApplication?,
+                             keeping shown: NSRunningApplication?) {
+        switch hiding {
         case .none:
             break
         case .previous:
-            if let previous { AppLauncher.hidePrevious(previous, keeping: running) }
+            if let previous { AppLauncher.hidePrevious(previous, keeping: shown) }
         case .others:
-            AppLauncher.hideOtherApplications(keeping: running)
+            AppLauncher.hideOtherApplications(keeping: shown)
         }
     }
 
@@ -806,7 +836,30 @@ final class DockController {
     private func endLaunchBounce(bundleID: String?) {
         guard let bundleID else { return }
         launchBounceTimeouts.removeValue(forKey: bundleID)?.cancel()
+        launchObservations.removeValue(forKey: bundleID)?.forEach { $0.invalidate() }
         model.setLaunching(false, bundleID: bundleID)
+    }
+
+    /// Ends the bounce once `app` has finished launching or quit. macOS posts no launch
+    /// notifications for menu-bar (LSUIElement) apps, which would otherwise bounce
+    /// until the timeout, so this watches the app itself.
+    private func endLaunchBounceWhenFinished(_ app: NSRunningApplication, bundleID: String?) {
+        guard let bundleID, model.launchingBundleIDs.contains(bundleID) else { return }
+        guard !app.isFinishedLaunching, !app.isTerminated else {
+            endLaunchBounce(bundleID: bundleID)
+            return
+        }
+        // KVO can report from any thread; the bounce state lives on the main one.
+        let end: (NSRunningApplication) -> Void = { [weak self] app in
+            guard app.isFinishedLaunching || app.isTerminated else { return }
+            DispatchQueue.main.async { self?.endLaunchBounce(bundleID: bundleID) }
+        }
+        launchObservations.removeValue(forKey: bundleID)?.forEach { $0.invalidate() }
+        // `.initial` also covers a launch that finished between the check above and here.
+        launchObservations[bundleID] = [
+            app.observe(\.isFinishedLaunching, options: [.initial]) { app, _ in end(app) },
+            app.observe(\.isTerminated, options: [.initial]) { app, _ in end(app) },
+        ]
     }
 
     /// The app bundle a tile opens: its live (bookmark-resolved) URL, else the one

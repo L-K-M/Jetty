@@ -15,6 +15,8 @@ final class FolderStackController {
     private var localMonitor: Any?
     private(set) var isOpen = false
     private var rootFolder: URL?
+    /// The dock strip the stack opened from, in screen coordinates (see `installMonitors`).
+    private var dockStrip: CGRect = .null
 
     /// Called when the popover opens or closes, so the dock can hold its reveal while
     /// the user is interacting with the popover (a close can come from an outside
@@ -71,6 +73,7 @@ final class FolderStackController {
         self.panel = panel
         self.model = model
         rootFolder = folder
+        dockStrip = dock
         isOpen = true
         model.open(folder)          // kicks the async load; the glass panel shows immediately
         installMonitors()
@@ -83,6 +86,7 @@ final class FolderStackController {
         isOpen = false
         hoveringPanel = false
         rootFolder = nil
+        dockStrip = .null
         model = nil
         if let globalMonitor { NSEvent.removeMonitor(globalMonitor); self.globalMonitor = nil }
         if let localMonitor { NSEvent.removeMonitor(localMonitor); self.localMonitor = nil }
@@ -127,12 +131,18 @@ final class FolderStackController {
         globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             self?.close()
         }
-        // A click that lands on one of Jetty's *own* windows (e.g. the dock, which the
-        // popover opens right next to) isn't seen by the global monitor — so also watch
-        // local clicks and dismiss when they fall outside the popover itself.
+        // A click that lands on one of Jetty's *own* windows (e.g. Settings) isn't seen
+        // by the global monitor — so also watch local clicks and dismiss when they fall
+        // outside the popover itself. A left click on the dock strip is the exception:
+        // the clicked tile decides (any other tile closes the stack, and a folder runs
+        // its click action, which may keep this very stack open). Closing here, on
+        // mouse-down, would rebuild the stack a moment later and drop its subfolder.
         localMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
             guard let self, let panel = self.panel else { return event }
-            if !panel.frame.contains(NSEvent.mouseLocation) { self.close() }
+            let point = NSEvent.mouseLocation
+            if panel.frame.contains(point) { return event }
+            if event.type == .leftMouseDown, self.dockStrip.contains(point) { return event }
+            self.close()
             return event
         }
         // No Escape monitor: this borderless, non-activating panel can never become

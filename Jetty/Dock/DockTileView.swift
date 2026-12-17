@@ -41,8 +41,9 @@ struct DockTileView: View {
     @State private var isPrimaryPressed = false
     @State private var actionPulse = false
     @State private var dropAcceptedPulse = false
-    /// Flips back and forth while the app opens; drives the bounce (or the pulse).
-    @State private var launchPhase = false
+    /// When this tile started showing as opening; the bounce (or pulse) is a function
+    /// of the time since. Nil while the tile isn't opening.
+    @State private var launchStart: Date?
 
     var body: some View {
         visual
@@ -97,30 +98,40 @@ struct DockTileView: View {
             .animation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.55),
                        value: dropAcceptedPulse)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: isDropTargeted)
-            .onAppear { updateLaunchAnimation() }
-            .onChange(of: showsLaunch) { _ in updateLaunchAnimation() }
+            .onAppear { launchStart = showsLaunch ? Date() : nil }
+            .onChange(of: showsLaunch) { launching in launchStart = launching ? Date() : nil }
     }
 
     /// The icon (or widget) with its magnification scale, indicator, and label. The
     /// active-app glow is drawn by `DockView` *inside* the clipped glass strip (so it
     /// can't bloom past the dock's edges), not here on the icon.
     private var visual: some View {
-        content
-            .opacity(iconOpacity)
-            .frame(width: tileWidth, height: baseSize)
-            .scaleEffect(scale, anchor: scaleAnchor)
-            .scaleEffect(isPrimaryPressed && !reduceMotion ? 0.94 : 1,
-                         anchor: scaleAnchor)
-            // The indicator and label overlays below stay put: only the icon bounces.
-            .offset(launchBounceOffset)
-            .brightness(isPrimaryPressed ? -0.10 : 0)
-            // Behind the icon, not over it: an overlay darkened the icon and drew
-            // the stroke across its edges (the system Dock's pressed look sits
-            // *under* the icon). The `brightness` dim above keeps the feedback.
-            .background { pressedHighlight }
-            .overlay(alignment: .topTrailing) { unresponsiveBadge }
-            .overlay(alignment: indicatorAlignment) { indicator }
-            .overlay(alignment: labelAlignment) { label }
+        // The bounce is computed from the time since the launch began, redrawn each
+        // frame only while the tile is opening. Not a `repeatForever` animation:
+        // setting the value back doesn't reliably cancel one (newer SwiftUI runs the
+        // new animation alongside the repeating one), so the icon kept bobbing after
+        // the app had opened. Nothing here outlives the launch.
+        TimelineView(.animation(minimumInterval: nil, paused: launchStart == nil)) { timeline in
+            let lift = launchLift(at: timeline.date)
+            content
+                .opacity(iconOpacity(lift: lift))
+                .frame(width: tileWidth, height: baseSize)
+                .scaleEffect(scale, anchor: scaleAnchor)
+                .scaleEffect(isPrimaryPressed && !reduceMotion ? 0.94 : 1,
+                             anchor: scaleAnchor)
+                // The indicator and label overlays below stay put: only the icon bounces.
+                .offset(launchBounceOffset(lift: lift))
+                // Settle back to rest when the launch ends instead of snapping mid-bounce.
+                .animation(.easeOut(duration: 0.15), value: launchStart == nil)
+                .brightness(isPrimaryPressed ? -0.10 : 0)
+                // Behind the icon, not over it: an overlay darkened the icon and drew
+                // the stroke across its edges (the system Dock's pressed look sits
+                // *under* the icon). The `brightness` dim above keeps the feedback.
+                .background { pressedHighlight }
+                .overlay(alignment: .topTrailing) { unresponsiveBadge }
+                .overlay(alignment: indicatorAlignment) { indicator }
+                .overlay(alignment: labelAlignment) { label }
+        }
     }
 
     /// Padding added on the edge-facing side only, turning the gap between the icon and
@@ -203,19 +214,25 @@ struct DockTileView: View {
         showsLaunch && allowsLaunchBounce && !reduceMotion
     }
 
-    private var iconOpacity: Double {
-        if showsLaunch && !bouncesWhileLaunching && launchPhase { return Self.dimmedOpacity }
+    private func iconOpacity(lift: CGFloat) -> Double {
+        if showsLaunch && !bouncesWhileLaunching { return 1 - (1 - Self.dimmedOpacity) * Double(lift) }
         if tile.kind == .application && tile.isHidden && preferences.dimHiddenApps { return Self.dimmedOpacity }
         return 1
     }
 
     private static let dimmedOpacity = 0.45
 
-    /// Toward screen center, `DockLayout.launchBounceFactor` of the icon size; the
+    /// How far through a bounce the tile is at `date` (`DockLayout.launchBounceLift`).
+    private func launchLift(at date: Date) -> CGFloat {
+        guard let launchStart else { return 0 }
+        return DockLayout.launchBounceLift(elapsed: date.timeIntervalSince(launchStart))
+    }
+
+    /// Toward screen center, up to `DockLayout.launchBounceFactor` of the icon size; the
     /// panel budgets the room for it (`DockLayout.launchBounceHeadroom`).
-    private var launchBounceOffset: CGSize {
-        guard bouncesWhileLaunching, launchPhase else { return .zero }
-        let height = baseSize * DockLayout.launchBounceFactor
+    private func launchBounceOffset(lift: CGFloat) -> CGSize {
+        guard bouncesWhileLaunching else { return .zero }
+        let height = baseSize * DockLayout.launchBounceFactor * lift
         switch edge {
         case .bottom: return CGSize(width: 0, height: -height)
         case .top: return CGSize(width: 0, height: height)
@@ -224,20 +241,6 @@ struct DockTileView: View {
         }
     }
 
-    /// Starts the repeating bounce (or pulse) while the app opens, and settles the
-    /// icon back into place once it has.
-    private func updateLaunchAnimation() {
-        guard showsLaunch else {
-            withAnimation(.easeOut(duration: 0.15)) { launchPhase = false }
-            return
-        }
-        launchPhase = false
-        withAnimation(.easeInOut(duration: Self.launchBounceDuration).repeatForever(autoreverses: true)) {
-            launchPhase = true
-        }
-    }
-
-    private static let launchBounceDuration = 0.32
 
     // MARK: Content per kind
 

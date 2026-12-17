@@ -384,8 +384,13 @@ the lifecycle and pinning actions it can target reliably.
   A hidden app's tile can dim (Appearance ▸ Dim hidden apps, off by default). An
   opening app's tile bounces (on by default) from the click, or from `willLaunch` for
   apps opened elsewhere, until `didLaunch`, `didTerminate`, a failed launch or a
-  30-second cap; the panel budgets across-axis room for it
-  (`DockLayout.launchBounceHeadroom`), and Reduce Motion turns it into a pulse.
+  30-second cap. Menu-bar apps post no launch notifications, so a launch from the
+  dock also watches the app's `isFinishedLaunching`/`isTerminated` (KVO). The bounce
+  is a pure function of time (`DockLayout.launchBounceLift`) drawn by a
+  `TimelineView` that pauses when the launch ends, not a repeating animation. While
+  a tile bounces, and only then, the panel budgets across-axis room for it
+  (`DockLayout.launchBounceHeadroom`): that room is transparent but takes clicks.
+  Reduce Motion turns the bounce into a pulse.
 - **Not Responding** is best-effort and never guessed permission-free: if Accessibility
   is already granted, three consecutive bounded AX messaging failures add a static badge.
   Jetty never prompts solely for this; Force Quit remains permission-free and available.

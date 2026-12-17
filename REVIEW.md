@@ -579,13 +579,20 @@ pairwise matrix unless a full cross-product is required for a release blocker.
 - Click actions: every app action for click, ⌥, ⇧, ⌘ and ⌥⌘ on an app that is
   frontmost, in the background, hidden, minimized-only and not running. Reopen on an
   app with no windows (Finder, Safari) opens one; Hide Previous and Hide Others never
-  hide the dock or Settings. Every folder action, including Show Contents over a
-  stack that pointing already opened.
+  hide the dock or Settings, and hide nothing when the launch fails (a deleted app).
+  A pinned Jetty Prime tile set to Hide does nothing. ⌘-click on an app without a
+  bundle brings it forward. Every folder action, including Show Contents over a
+  stack that pointing already opened: the stack stays put with its open subfolder,
+  and Do Nothing leaves it open too. A click on another tile still closes it.
 - Hidden and opening apps: with Dim hidden apps on, ⌘H dims the tile and showing the
-  app restores it. An app opened from the dock, Finder or Spotlight bounces on every
-  edge until its windows appear, including while magnified under the pointer, with
-  magnification and labels off, and in the overflow state (pulse); a launch that
-  fails stops bouncing; Reduce Motion pulses instead.
+  app restores it. A pinned app opened from the dock, Finder or Spotlight bounces on
+  every edge until it finishes launching, then settles without bobbing on (macOS 14
+  and later too), including while magnified under the pointer, with magnification
+  and labels off, and in the overflow state (pulse). A menu-bar app stops when it
+  has launched, not after 30 seconds. An app that isn't pinned has no tile yet and
+  doesn't bounce. A launch that fails stops bouncing; Reduce Motion pulses instead.
+  Clicks just past the dock's edge reach the window behind it whenever no tile is
+  bouncing.
 - Signed release: mount the DMG, inspect contents, verify Team ID, entitlements,
   notarization, and quarantine; update; normal quit restore; force-termination recovery.
 - Jetty Prime naming (display name only; the bundle is still Jetty.app): About, both

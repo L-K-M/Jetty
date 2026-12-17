@@ -62,7 +62,11 @@ enum AppLauncher {
         launchApplication(at: url)
     }
 
-    static func hide(_ app: NSRunningApplication) { app.hide() }
+    /// Hides `app`, but never Jetty Prime itself: that would hide every dock panel.
+    static func hide(_ app: NSRunningApplication) {
+        guard app.processIdentifier != ownProcessID else { return }
+        app.hide()
+    }
 
     /// Hides the app the user was in before a click switched apps (the macOS Dock's
     /// ⌥-click), unless it is the app being shown or Jetty Prime itself.

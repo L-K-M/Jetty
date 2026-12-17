@@ -93,4 +93,20 @@ final class DockModelTests: XCTestCase {
         XCTAssertFalse(model.isLaunching(safari))
         XCTAssertTrue(model.launchingBundleIDs.isEmpty)
     }
+
+    /// The panel makes room for a bounce only while a tile in it bounces: the room is
+    /// transparent but still takes clicks, so it must not stay.
+    func testLaunchRoomOnlyWhileATileBounces() {
+        let model = DockModel()
+        let safari = DockItem(kind: .application, displayName: "Safari", bundleIdentifier: "com.apple.Safari")
+        model.rebuild(pinned: [finderItem(), safari], running: [], showRunningApps: false)
+        XCTAssertFalse(model.hasLaunchingTiles)
+        // An app with no tile in this dock is opening: nothing here bounces.
+        model.setLaunching(true, bundleID: "com.example.Unpinned")
+        XCTAssertFalse(model.hasLaunchingTiles)
+        model.setLaunching(true, bundleID: "com.apple.Safari")
+        XCTAssertTrue(model.hasLaunchingTiles)
+        model.setLaunching(false, bundleID: "com.apple.Safari")
+        XCTAssertFalse(model.hasLaunchingTiles)
+    }
 }

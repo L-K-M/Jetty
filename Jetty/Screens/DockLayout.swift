@@ -60,6 +60,18 @@ enum DockLayout {
     /// the icon size (`DockTileView`'s launch bounce; `launchBounceHeadroom`).
     static let launchBounceFactor: CGFloat = 0.3
 
+    /// Seconds for half a bounce: from rest to the top, or back.
+    static let launchBounceDuration: TimeInterval = 0.32
+
+    /// How far through a bounce an opening tile is, `elapsed` seconds after its launch
+    /// began: 0 at rest, 1 at the top, easing in and out like a ball on a spring. The
+    /// tile view reads this every frame while the app opens, instead of running a
+    /// repeating animation that nothing reliably stops. Pure, unit-tested.
+    static func launchBounceLift(elapsed: TimeInterval) -> CGFloat {
+        let bounces = max(0, elapsed) / (2 * launchBounceDuration)
+        return CGFloat((1 - cos(2 * Double.pi * bounces)) / 2)
+    }
+
     /// Slack between a zoomed watch face's width and the width of the tile budgeted
     /// for it, as a fraction of the tile height, so the face never runs flush into its
     /// neighbours. Numerically twice `clockFaceEdgePadding`, and **not derived from

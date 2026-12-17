@@ -54,8 +54,9 @@ struct DockDocument: Codable, Equatable {
 }
 
 /// Decodes `T` if possible, else `nil` — never throws, so it can be used inside an
-/// array/dictionary decode to skip undecodable elements (ISSUE-8).
-private struct Failable<T: Decodable>: Decodable {
+/// array/dictionary decode to skip undecodable elements (ISSUE-8). `LayoutFile` reads
+/// its items the same way.
+struct Failable<T: Decodable>: Decodable {
     let value: T?
     init(from decoder: Decoder) throws { value = try? T(from: decoder) }
 }

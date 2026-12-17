@@ -369,6 +369,13 @@ computed by `DockModel` from `DockDocument` + `RunningAppsModel`. Running apps s
 **running indicator**; an app with multiple windows can show a count (window count is a
 *later*, Accessibility-gated refinement — v1 shows running/active state only).
 
+**Layout files.** Settings ▸ Items ▸ Layout ▸ Export… writes the items as a pure
+`LayoutFile` (JSON marked `"format": "jetty-prime-layout"`); Import… replaces the
+items after asking. Bookmarks are left out, because they only resolve on the Mac that
+made them, and are made afresh on import. Paths inside the exporter's home folder move
+to the importer's. Items of a kind this build doesn't know are skipped and counted.
+Placement and appearance stay out of the file; appearance has its own presets (§9).
+
 ---
 
 ## 7. Items, indicators & interactions

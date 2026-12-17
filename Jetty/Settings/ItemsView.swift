@@ -5,8 +5,8 @@ import PictKit
 
 /// Manage the dock's pinned items: reorder, remove, and add apps / files / folders /
 /// links / shortcuts and the built-in tiles (separator, spacers, clock, Trash, Jetty
-/// Menu). Running apps that aren't pinned appear automatically and aren't listed
-/// here. See PLAN.md §7.
+/// Menu), and save or load them as a layout file. Running apps that aren't pinned
+/// appear automatically and aren't listed here. See PLAN.md §7.
 struct ItemsView: View {
     @ObservedObject var store: DockStore
     @State private var selection: Set<UUID> = []
@@ -62,6 +62,11 @@ struct ItemsView: View {
                         Button("Weather") { store.addItem(DockItem(kind: .weather, displayName: "Weather")) }
                         Button("Now Playing") { store.addItem(DockItem(kind: .nowPlaying, displayName: "Now Playing")) }
                     }
+                }
+                .frame(width: 100)
+                Menu("Layout") {
+                    Button("Export…") { exportLayout() }
+                    Button("Import…") { importLayout() }
                 }
                 .frame(width: 100)
                 Spacer()
@@ -349,6 +354,90 @@ struct ItemsView: View {
         guard alert.runModal() == .alertFirstButtonReturn,
               shortcuts.indices.contains(popUp.indexOfSelectedItem) else { return }
         store.addItem(DockItem.shortcut(shortcuts[popUp.indexOfSelectedItem]))
+    }
+
+    // MARK: Layout files
+
+    /// Saves the dock's items to a file to keep or take to another Mac.
+    private func exportLayout() {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.json]
+        panel.nameFieldStringValue = "Jetty Prime Layout.json"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let file = LayoutFile(items: store.items,
+                              homeDirectory: FileManager.default.homeDirectoryForCurrentUser.path)
+        do {
+            try file.encoded().write(to: url, options: .atomic)
+        } catch {
+            showAlert("Couldn't export the layout", details: error.localizedDescription)
+        }
+    }
+
+    /// Replaces the dock's items with a file's, after asking. Paths in the exporter's
+    /// home folder move to this user's, and items on disk get fresh bookmarks, as
+    /// items added with Add do.
+    private func importLayout() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json]
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let name = url.lastPathComponent
+
+        let file: LayoutFile
+        do {
+            file = try LayoutFile.read(Data(contentsOf: url))
+        } catch LayoutFile.ReadError.notALayout {
+            showAlert("“\(name)” isn't a Jetty Prime layout",
+                      details: "Choose a file saved with Layout ▸ Export…")
+            return
+        } catch {
+            showAlert("Couldn't read “\(name)”", details: error.localizedDescription)
+            return
+        }
+
+        // Emptying the dock is never what an import is for.
+        guard !file.items.isEmpty else {
+            showAlert("“\(name)” has no items Jetty Prime can use",
+                      details: file.skippedItemCount > 0
+                          ? "Its items need a newer version of Jetty Prime."
+                          : "The layout in the file is empty.")
+            return
+        }
+
+        let confirm = NSAlert()
+        confirm.messageText = "Replace your dock's items?"
+        var details = "Your current items will be replaced by the \(Self.itemCount(file.items.count)) "
+            + "in “\(name)”. To keep them, export them first."
+        switch file.skippedItemCount {
+        case 0: break
+        case 1: details += " 1 item in the file needs a newer version of Jetty Prime and will be left out."
+        case let skipped: details += " \(skipped) items in the file need a newer version of Jetty Prime and will be left out."
+        }
+        confirm.informativeText = details
+        confirm.addButton(withTitle: "Replace")
+        confirm.addButton(withTitle: "Cancel")
+        guard confirm.runModal() == .alertFirstButtonReturn else { return }
+
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let items = file.items(forHomeDirectory: home).map { item -> DockItem in
+            guard let url = item.url, url.isFileURL else { return item }
+            var copy = item
+            copy.bookmark = BookmarkResolver.bookmark(for: url)
+            return copy
+        }
+        selection.removeAll()
+        store.setItems(items)
+    }
+
+    private static func itemCount(_ count: Int) -> String {
+        count == 1 ? "1 item" : "\(count) items"
+    }
+
+    private func showAlert(_ message: String, details: String) {
+        let alert = NSAlert()
+        alert.messageText = message
+        alert.informativeText = details
+        alert.runModal()
     }
 
     /// Normalizes user-typed link text into a URL, prepending `https://` when the text

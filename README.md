@@ -48,6 +48,8 @@ Zap, and Top Drawer all draw it.
   Shortcuts actions can hide, show and toggle the docks.
 - **Running apps your way.** Sort the running apps you haven't pinned by the order you
   opened them or by name, and leave out the ones you never want to see.
+- **Take your dock with you.** Export the dock's items to a file and import them on
+  another Mac or user account (Settings ▸ Items ▸ Layout).
 - **Multi-monitor** aware.
 
 ### Getting the real Dock back

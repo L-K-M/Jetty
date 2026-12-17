@@ -104,7 +104,8 @@ Mirrors `PLAN.md §11`:
   storage format (`RGBA8`, `#RRGGBB[AA]`) comes from LiveryCore and its
   `NSColor`/`Color` bridge from LiveryKit.
 - `Store/` — `DockStore` (JSON load/save, atomic/debounced, `.bak`), `BookmarkResolver`
-  (bookmarks are Darwin-only; it falls back to the stored absolute path elsewhere).
+  (bookmarks are Darwin-only; it falls back to the stored absolute path elsewhere),
+  and the pure `LayoutFile` (the items export/import format).
 - `Screens/` — `DisplayRegistry` (UUID mapping), the pure `DockLayout` math, and
   `LayerShellPlacement` (that math expressed as Wayland layer-shell anchors/margins;
   unused on macOS, see `docs/linux-port-plan.md` §JP-03).
@@ -241,7 +242,8 @@ feature: two tiles pointing at one app are allowed to differ.
   `ExpressionEvaluator`, `UnitConverter`, `CurrencyService`, `MenuCommand`,
   `FolderStack`, `SystemStats`/`WeatherService`, `NowPlayingService.parse`,
   `HotkeyBinding`, the click slots and `AppClickAction` plans, `ShortcutsCLI`
-  parsing, `TrashDrop` plans, `SpringLoading` settings, `RunningAppsFilter`, Codable +
+  parsing, `TrashDrop` plans, `SpringLoading` settings, `RunningAppsFilter`,
+  `LayoutFile` home-folder moves, Codable +
   forward-compat, `Preferences` clamping and the
   `AppearancePreset` round-trip. The shared packages test their own code.
 - `AppDelegate.applicationDidFinishLaunching` is guarded by `isRunningTests`, so the

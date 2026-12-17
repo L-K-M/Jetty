@@ -45,6 +45,10 @@
   or by name (Settings ▸ General). Leave an app out with Don't Show When
   Running in its tile's menu, or pick apps in Settings; apps you pin always
   show.
+- Save your dock's items to a file with Settings ▸ Items ▸ Layout ▸ Export…,
+  and load them on another Mac or user account with Import…. Files and folders
+  in your home folder are found in the new home folder. Placement and
+  appearance aren't included; appearance has its own preset export.
 - Theme import also reads Invoque themes, and reads Zap themes through Livery
   0.2.0's shared theme reader. A Zap theme with a wrong-typed field, or one
   carrying only less common Zap keys, now imports instead of failing. A Zap or

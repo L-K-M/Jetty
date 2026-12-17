@@ -625,6 +625,11 @@ pairwise matrix unless a full cross-product is required for a release blocker.
   When Running removes the tile at once and adds the app to Settings ▸ General; Show
   Again brings it back while it runs; an excluded app that is pinned keeps its tile
   and dot.
+- Layout files: Items ▸ Layout ▸ Export… then Import… on another user account puts
+  folders and custom icons from the first home folder in the second's; moving an
+  imported folder in Finder keeps its tile working (fresh bookmark); a theme or
+  `dock.json` is refused as not a layout; Cancel changes nothing; a layout edited to
+  hold an unknown item kind says how many items are left out.
 - Signed release: mount the DMG, inspect contents, verify Team ID, entitlements,
   notarization, and quarantine; update; normal quit restore; force-termination recovery.
 - Jetty Prime naming (display name only; the bundle is still Jetty.app): About, both

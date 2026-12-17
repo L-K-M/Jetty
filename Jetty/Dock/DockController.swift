@@ -22,6 +22,7 @@ final class DockController {
     private let hoverMonitor = EdgeHoverMonitor()
     private let trashMonitor = TrashMonitor()
     private let responsivenessMonitor = AppResponsivenessMonitor()
+    private let gameModeMonitor = GameModeMonitor()
     private var panels: [String: DockPanelController] = [:]
     private var cancellables = Set<AnyCancellable>()
 
@@ -91,6 +92,7 @@ final class DockController {
 
         configureTrashMonitoring()
         configureResponsivenessMonitoring()
+        configureGameModeMonitoring()
         observe()   // install volume/wake observers before the initial Trash arm/scan
         rebuildModel()
         reconcilePanels()
@@ -113,6 +115,8 @@ final class DockController {
         trashMonitor.stop()
         responsivenessMonitor.stop()
         model.setUnresponsivePIDs([])
+        gameModeMonitor.onChange = nil
+        gameModeMonitor.stop()
         LiveSystemStats.shared.setRunning(false)
         peekWork?.cancel(); peekWork = nil
         windowPeek.hide()
@@ -218,6 +222,7 @@ final class DockController {
 
     private func applyPreferenceChange() {
         applyDockIconPreference()
+        configureGameModeMonitoring()
 
         // The system-Dock management toggle (cheap, always checked).
         if preferences.manageSystemDock {
@@ -442,6 +447,7 @@ final class DockController {
                 panel.onHidden = { [weak self] in self?.handlePanelHidden(displayUUID: uuid) }
                 panels[uuid] = panel
                 panel.isHeldHidden = docksHeldHidden
+                panel.isGameHeld = gameModeMonitor.isGameModeActive
                 panel.showInitial()
                 // The pointer may already be resting in the new panel's reveal zone
                 // (hot-plug, or a settings change that recreated panels): the edge
@@ -1391,6 +1397,29 @@ final class DockController {
     func showAllDocks() {
         setDocksHeldHidden(false)
         panels.values.forEach { $0.reveal() }
+    }
+
+    // MARK: Game Mode
+
+    /// Hide during Game Mode (General): runs the monitor only while the option is on.
+    private func configureGameModeMonitoring() {
+        guard preferences.hideDuringGameMode else {
+            gameModeMonitor.stop()   // reports the end, which releases the docks
+            return
+        }
+        guard !gameModeMonitor.isRunning else { return }
+        gameModeMonitor.onChange = { [weak self] active in self?.setDocksHeldForGame(active) }
+        gameModeMonitor.start()
+    }
+
+    /// Holds every dock hidden while a game runs full screen. When the game ends, a
+    /// dock that's always shown (auto-hide off) comes back, unless Hide All Docks
+    /// still holds it.
+    private func setDocksHeldForGame(_ held: Bool) {
+        panels.values.forEach { $0.isGameHeld = held }
+        if !held && !preferences.autoHide && !docksHeldHidden {
+            panels.values.forEach { $0.reveal() }
+        }
     }
 
     // MARK: Dock icon

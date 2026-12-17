@@ -62,6 +62,9 @@ struct GeneralView: View {
                 .disabled(!preferences.autoHide)
                 Toggle("Hold Shift to keep the dock hidden at the edge", isOn: $preferences.shiftKeepsDockHidden)
                     .disabled(!preferences.autoHide || !preferences.revealTrigger.allowsEdgeHover)
+                Toggle("Hide the dock during Game Mode", isOn: $preferences.hideDuringGameMode)
+                Text("macOS doesn't tell apps when Game Mode is on, so Jetty Prime hides the dock while a game fills a display, which is when macOS turns Game Mode on. The toggle shortcut still shows it.")
+                    .font(.caption).foregroundStyle(.secondary)
                 HStack {
                     Text("Reveal delay")
                     Slider(value: $preferences.revealDelayMs, in: 0...600)

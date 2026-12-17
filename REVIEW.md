@@ -636,6 +636,12 @@ pairwise matrix unless a full cross-product is required for a release blocker.
   imported folder in Finder keeps its tile working (fresh bookmark); a theme or
   `dock.json` is refused as not a layout; Cancel changes nothing; a layout edited to
   hold an unknown item kind says how many items are left out.
+- Hide during Game Mode: a game from the App Store (or any app whose category is a
+  game) in full screen hides every dock, also with auto-hide off, and the edge
+  doesn't reveal it; the toggle hotkey still does. Leaving full screen, switching to
+  another app or quitting the game brings back an always-shown dock. A game in a
+  window, a full-screen video player and a game with `LSSupportsGameMode` false
+  change nothing. With Game Mode's menu-bar icon showing, the docks are hidden.
 - Show Dock icon: on, Jetty Prime appears in ⌘-Tab, the macOS Dock (with Restore
   System Dock) and its own dock's running apps, at launch too; clicking its tile opens
   Settings, and closing Settings keeps the icon. Off with Settings open, the icon

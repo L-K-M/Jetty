@@ -148,7 +148,7 @@ final class DockPanelController {
 
     func showInitial() {
         recomputeFrames()
-        isRevealed = !preferences.autoHide && !isHeldHidden
+        isRevealed = !preferences.autoHide && !isHeldHidden && !isGameHeld
         applyRevealState(animated: false)
         updateDragSensor()
         panel.orderFrontRegardless()
@@ -225,12 +225,20 @@ final class DockPanelController {
         didSet { if isHeldHidden && !oldValue { hideForToggle() } }
     }
 
+    /// Set while a game runs full screen and Hide during Game Mode is on. Hides the
+    /// dock and holds off automatic reveals like `isHeldHidden`; the toggle hotkey
+    /// still shows it.
+    var isGameHeld = false {
+        didSet { if isGameHeld && !oldValue { hideForToggle() } }
+    }
+
     /// Whether the automatic reveals (the pointer at the edge, a file drag reaching it)
     /// are held off: every dock is kept hidden, or Shift is down (General ▸ Hold Shift
     /// to keep the dock hidden). Explicit toggles still reveal: a toggle hotkey may
     /// itself include Shift.
     private var automaticRevealHeldOff: Bool {
-        isHeldHidden || (preferences.shiftKeepsDockHidden && NSEvent.modifierFlags.contains(.shift))
+        isHeldHidden || isGameHeld
+            || (preferences.shiftKeepsDockHidden && NSEvent.modifierFlags.contains(.shift))
     }
 
     /// Reveals the dock unless automatic reveals are held off; answers whether it did.

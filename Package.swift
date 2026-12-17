@@ -54,6 +54,7 @@ let package = Package(
                 // it here or there.
                 "Apps/AppLauncher.swift",
                 "Apps/AppResponsivenessMonitor.swift",
+                "Apps/GameModeMonitor.swift",
                 "Apps/FinderAutomation.swift",
                 "Apps/RunningAppsModel.swift",
                 "Apps/TrashIconProvider.swift",
@@ -118,6 +119,7 @@ let package = Package(
                 "Apps/RunningAppInfo.swift",
                 "Apps/TrashLocations.swift",
                 "Apps/ShortcutsCLI.swift",
+                "Apps/GameModeHeuristic.swift",
                 "Apps/TrashDrop.swift",
                 "Dock/SpringLoading.swift",
                 "Common/ObservationCompat.swift",
@@ -180,6 +182,7 @@ let package = Package(
             sources: [
                 "DockLayoutTests.swift",
                 "DockTileMergeTests.swift",
+                "GameModeHeuristicTests.swift",
                 "DockTileGeometryTests.swift",
                 "TrashLocationsTests.swift",
                 "CodableModelTests.swift",

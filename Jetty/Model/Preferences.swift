@@ -67,6 +67,7 @@ final class Preferences: ObservableObject {
         static let autoHide = true
         static let revealTrigger = RevealTrigger.both
         static let shiftKeepsDockHidden = true
+        static let hideDuringGameMode = false
         static let revealDelayMs = 60.0
         static let hideDelayMs = 350.0
         static let hideDistance = 12.0
@@ -147,6 +148,7 @@ final class Preferences: ObservableObject {
         static let autoHide = "autoHide"
         static let revealTrigger = "revealTrigger"
         static let shiftKeepsDockHidden = "shiftKeepsDockHidden"
+        static let hideDuringGameMode = "hideDuringGameMode"
         static let revealDelayMs = "revealDelayMs"
         static let hideDelayMs = "hideDelayMs"
         static let hideDistance = "hideDistance"
@@ -231,6 +233,9 @@ final class Preferences: ObservableObject {
     /// Holding Shift keeps an auto-hidden dock from revealing at the edge, so a drag or
     /// selection along the edge doesn't pop it up.
     @Published var shiftKeepsDockHidden: Bool { didSet { defaults.set(shiftKeepsDockHidden, forKey: Key.shiftKeepsDockHidden) } }
+    /// Keeps every dock hidden while a game runs full screen, which is when macOS turns
+    /// Game Mode on (see `GameModeHeuristic`). The toggle hotkey still shows them.
+    @Published var hideDuringGameMode: Bool { didSet { defaults.set(hideDuringGameMode, forKey: Key.hideDuringGameMode) } }
     @Published var revealDelayMs: Double { didSet { defaults.set(revealDelayMs, forKey: Key.revealDelayMs) } }
     @Published var hideDelayMs: Double { didSet { defaults.set(hideDelayMs, forKey: Key.hideDelayMs) } }
     /// How far (points) the pointer may drift from the revealed dock before the
@@ -360,6 +365,7 @@ final class Preferences: ObservableObject {
         autoHide = bool(Key.autoHide, d.autoHide)
         revealTrigger = RevealTrigger(rawValue: string(Key.revealTrigger, d.revealTrigger.rawValue)) ?? d.revealTrigger
         shiftKeepsDockHidden = bool(Key.shiftKeepsDockHidden, d.shiftKeepsDockHidden)
+        hideDuringGameMode = bool(Key.hideDuringGameMode, d.hideDuringGameMode)
         revealDelayMs = Self.clamp(double(Key.revealDelayMs, d.revealDelayMs), 0, 1000)
         hideDelayMs = Self.clamp(double(Key.hideDelayMs, d.hideDelayMs), 0, 2000)
         hideDistance = Self.clamp(double(Key.hideDistance, d.hideDistance), 0, 200)

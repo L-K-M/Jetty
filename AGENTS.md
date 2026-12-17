@@ -125,7 +125,8 @@ Mirrors `PLAN.md §11`:
   trash elsewhere), `AppLauncher`, `ShortcutsCLI` (lists and runs shortcuts through
   `/usr/bin/shortcuts`, so Shortcuts tiles need no Automation permission), the pure
   `TrashDrop` (what a Trash drop trashes or ejects) with `VolumeEjector` (macOS), and
-  `TrashMonitor` (DispatchSource watch so the Trash tile reflects empty/full live).
+  `TrashMonitor` (DispatchSource watch so the Trash tile reflects empty/full live),
+  and `GameModeMonitor` over the pure `GameModeHeuristic` (Hide during Game Mode).
 - `SystemDock/` — `SystemDockController` (hide/re-assert/restore the real Dock).
 - `Dock/` — `DockController` (the brain), `DockPanelController` (per-display
   auto-hiding panel), the pure `DockTileMerge` (tile/slot merge) plus `DockModel`
@@ -149,9 +150,9 @@ Mirrors `PLAN.md §11`:
   raise/minimize), `WindowPeek` + `WindowPeekController` (the hover popover panel).
   The default window-name mode is permission-free; live thumbnails need Screen
   Recording; raising/minimizing a specific window needs Accessibility.
-- `Intents/` — App Intents for the Shortcuts app (Hide/Show/Toggle Docks, Show/Hide/Toggle Dock Icon), run
-  inside the app, so no Automation permission. Darwin-only, excluded from the
-  Linux package.
+- `Intents/` — App Intents for the Shortcuts app (Hide/Show/Toggle Docks and
+  Show/Hide/Toggle Dock Icon), run inside the app, so no Automation permission.
+  Darwin-only, excluded from the Linux package.
 - `Common/` — `ActivationPolicy`, `LRUImageCache`/`IconCache`, `TileAccent`
   (dominant-color glow) and `Poof`. The panel background (Liquid Glass with its
   fallback) and the retro decorations come from LiveryKit.
@@ -270,7 +271,7 @@ feature: two tiles pointing at one app are allowed to differ.
   `FolderStack`, `SystemStats`/`WeatherService`, `NowPlayingService.parse`,
   `HotkeyBinding`, the click slots and `AppClickAction` plans, `ShortcutsCLI`
   parsing, `TrashDrop` plans, `SpringLoading` settings, `RunningAppsFilter`,
-  `LayoutFile` home-folder moves, Codable +
+  `LayoutFile` home-folder moves, `GameModeHeuristic`, Codable +
   forward-compat, `Preferences` clamping and the
   `AppearancePreset` round-trip. The shared packages test their own code.
 - `AppDelegate.applicationDidFinishLaunching` is guarded by `isRunningTests`, so the

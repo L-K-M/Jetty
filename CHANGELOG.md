@@ -38,6 +38,10 @@
 - Hold Shift while moving the pointer to the edge to keep the dock hidden, for
   example while selecting text near the edge. Turn this off in Settings ▸
   General.
+- Hide the dock during Game Mode (Settings ▸ General ▸ Behavior). macOS
+  doesn't tell apps when Game Mode is on, so Jetty Prime hides the dock while
+  a game fills a display, which is when macOS turns Game Mode on, and shows
+  it again when you leave the game. The toggle shortcut still shows it.
 - Hide All Docks in the menu-bar menu keeps every dock hidden, even at the
   screen edge, until you choose Toggle Dock or press the toggle shortcut. The
   Shortcuts app gets Hide All Docks, Show All Docks and Toggle Docks actions.

@@ -259,6 +259,14 @@ final class PreferencesTests: XCTestCase {
         XCTAssertTrue(Preferences(defaults: defaults).showDockIcon)
     }
 
+    func testHidingDuringGameModeIsOffByDefaultAndPersists() {
+        let defaults = freshDefaults()
+        let a = Preferences(defaults: defaults)
+        XCTAssertFalse(a.hideDuringGameMode)
+        a.hideDuringGameMode = true
+        XCTAssertTrue(Preferences(defaults: defaults).hideDuringGameMode)
+    }
+
     func testShiftKeepsTheDockHiddenByDefault() {
         let defaults = freshDefaults()
         let a = Preferences(defaults: defaults)

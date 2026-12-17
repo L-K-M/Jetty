@@ -45,7 +45,8 @@ Zap, and Top Drawer all draw it.
   in Finder, following your spring-loading setting.
 - **Stays out of the way.** Hold Shift at the screen edge to keep the dock hidden, or
   choose Hide All Docks in the menu bar to keep it hidden until you want it back.
-  Shortcuts actions can hide, show and toggle the docks.
+  Shortcuts actions can hide, show and toggle the docks, and the dock can stay hidden
+  while you play a game full screen (Game Mode).
 - **Running apps your way.** Sort the running apps you haven't pinned by the order you
   opened them or by name, and leave out the ones you never want to see.
 - **A Dock icon if you want one.** Jetty Prime runs from the menu bar; turn on its

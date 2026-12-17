@@ -628,6 +628,8 @@ Jetty/
 │   │   ├── RunningAppsModel.swift   # NSWorkspace running apps + launch/quit/activate observers
 │   │   ├── AppLauncher.swift        # NSWorkspace open/activate/openWith/hide/terminate/forceTerminate
 │   │   ├── AppResponsivenessMonitor.swift # opt-in AX health probe; no prompting or guessing
+│   │   ├── GameModeHeuristic.swift  # pure Game Mode inference (game category + a full-display window)
+│   │   ├── GameModeMonitor.swift    # rechecks it on activation, Space changes and a 2 s poll
 │   │   └── TrashMonitor.swift       # DispatchSource watch → live empty/full Trash tile
 │   ├── SystemDock/
 │   │   └── SystemDockController.swift # hide/re-assert/restore the real Dock (defaults + killall)

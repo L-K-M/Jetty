@@ -649,8 +649,11 @@ pairwise matrix unless a full cross-product is required for a release blocker.
   Restore System Dock path and revalidate every OS update.
 - Optional private APIs can drift. Keep them isolated, opt-in, dynamically resolved, and
   fail-closed.
-- Do not reserve screen space or move other applications' windows.
+- Do not move other applications' windows. Reserve screen space only through the
+  macOS Dock, as an opt-in, and restore every Dock default it changes.
 - Do not add a global key monitor or event tap to the core path.
+- Keep the features that read the macOS Dock or need Accessibility opt-in, isolated
+  and fail-closed.
 - Keep dock and ordinary child panels nonactivating; only Jetty Menu performs its
   deliberate focus handoff.
 - Keep Liquid Glass gated to macOS 26 with an accessible fallback.

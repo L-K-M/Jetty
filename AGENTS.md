@@ -11,9 +11,11 @@ delay) and runs its own **alongside** it, using only public APIs (no SIP changes
 code injection). One click in **Settings → General → Restore System Dock** puts the
 real Dock back. See [`PLAN.md`](PLAN.md) for the full feasibility analysis.
 
-Because Jetty floats over content instead of reserving space, maximized windows aren't
-pushed aside — which is exactly why it auto-hides and needs no Accessibility permission
-to run.
+By default Jetty floats over content instead of reserving space, so maximized windows
+aren't pushed aside. That is why it auto-hides and needs no Accessibility permission
+to run. **Reserve space** (opt-in) changes that the only way macOS allows: Jetty keeps
+the macOS Dock shown, on the same edge and at a matching size, under its own dock, so
+macOS itself keeps windows clear of it.
 
 ## What Jetty Is
 
@@ -49,12 +51,20 @@ feature.
 
 ## The one load-bearing design decision
 
-Jetty does **not** reserve screen space and does **not** move other apps' windows.
-It is **hidden by default** and floats its dock **over** content on reveal (pointer
-at the edge, or a hotkey). This is deliberate: there is no public API to shrink
+By default Jetty does **not** reserve screen space, and it **never** moves other apps'
+windows. It is **hidden by default** and floats its dock **over** content on reveal
+(pointer at the edge, or a hotkey). There is no public API to shrink
 `NSScreen.visibleFrame`, and the window-nudging workaround other docks use is fragile
-and needs Accessibility. Opting out of reservation makes the **core dock
-permission-free**. Don't reintroduce a reservation/nudging dependency in the core.
+and needs Accessibility, so the **core dock stays permission-free**. Don't introduce a
+window-nudging dependency anywhere.
+
+Reserved space is the one opt-in exception, and it goes through the macOS Dock. With
+**Reserve space** on, Jetty shows the macOS Dock (auto-hide off, magnification off) on
+the Jetty dock's edge with a matching tile size, and keeps the Jetty dock shown over an
+opaque band that covers it. macOS then keeps windows out of that area as it does for its
+own Dock. It needs no permission, works on one display at a time (the one the macOS
+Dock is on) and only on the bottom, left or right edge, and every Dock default it
+changes is restored (see Critical Constraints).
 
 ## Tech Stack
 
@@ -72,7 +82,8 @@ permission-free**. Don't reintroduce a reservation/nudging dependency in the cor
 - **Min target:** macOS 13 (Liquid Glass gated `@available(macOS 26, *)` with an
   `NSVisualEffectView` fallback). **Build with Xcode 26** for Liquid Glass.
 - **App type:** menu-bar agent (`LSUIElement = true`, `.accessory` policy, no Dock
-  icon of its own), **non-sandboxed**, Developer ID + notarization (no App Store).
+  icon of its own unless the user turns on **Show Dock icon**), **non-sandboxed**,
+  Developer ID + notarization (no App Store).
 
 ## Build & Run
 
@@ -211,17 +222,31 @@ feature: two tiles pointing at one app are allowed to differ.
 - **No scary permissions for the core dock.** Apps/launch/icons use `NSWorkspace`;
   reveal uses a global **mouse** monitor (allowed) + Carbon hotkeys. **Never** add a
   *global key* monitor or a `CGEventTap` to the core path — that needs Accessibility
-  and breaks the no-permission promise. Window peeking / live previews have shipped
-  as **opt-in** features behind their own permissions (Accessibility / Screen Recording).
+  and breaks the no-permission promise. Opt-in features may ask for their own
+  permission: window peek and minimized windows (Accessibility, plus Screen Recording
+  for thumbnails), and reading the macOS Dock for Handoff and Dock menu items
+  (Accessibility). Each does nothing until it is switched on and falls back quietly
+  while its permission is missing.
 - **Dock/menu panels must stay non-activating** (`NSPanel` with `.nonactivatingPanel`).
   Clicking a tile must never steal focus from the user's frontmost app. (The Jetty
   Menu is the one exception — it briefly activates to focus its search field and
   hands activation back on close.)
-- **Don't reserve screen space or move other apps' windows.** Jetty floats over
-  content and auto-hides. (See "the one load-bearing design decision" above.)
+- **Never move other apps' windows**, and reserve screen space only through the macOS
+  Dock, as an opt-in. Otherwise Jetty floats over content and auto-hides. (See "the
+  one load-bearing design decision" above.)
 - **Never kill/inject the system Dock as a strategy.** Hide it with the `autohide` +
   long `autohide-delay` defaults trick; `killall Dock` only once to apply; always
   offer **Restore System Dock**; re-assert on launch/wake (Tahoe glitches auto-hide).
+  Reserve space changes `autohide`, `orientation`, `tilesize` and `magnification` the
+  same way: capture the user's values first, and restore every one of them on Restore
+  System Dock, on quit, and when the option is turned off.
+- **Reading the macOS Dock** (Handoff items, Dock menu items) goes through
+  Accessibility on the Dock process, whose element structure Apple doesn't document.
+  Keep it in `SystemDock/SystemDockReader.swift`, opt-in and fail-closed: when an
+  element or attribute isn't there, show nothing rather than guess.
+- **Game Mode has no public API.** Jetty infers it from public data (the frontmost
+  app's App Store category is a game and one of its windows covers a whole display)
+  and says so where the option is offered.
 - **Stable restore:** persist a dock's placement as a display **UUID** + edge +
   alignment + offset/inset — never raw pixels. All placement goes through
   `DockLayout` against `NSScreen.visibleFrame`.
@@ -230,7 +255,9 @@ feature: two tiles pointing at one app are allowed to differ.
 - **Liquid Glass is macOS 26 only.** Gate it `@available(macOS 26, *)` and fall back
   to `NSVisualEffectView`; honor Reduce Transparency.
 - **Keep `LSUIElement = true`**; **Settings** temporarily goes `.regular` and reverts
-  to `.accessory` on close (shared `ActivationPolicy` guard). The **Jetty Menu** does
+  to `.accessory` on close (shared `ActivationPolicy` guard). The opt-in **Show Dock
+  icon** switches to `.regular` at launch and keeps it; while it is on, closing
+  Settings must not revert to `.accessory`. The **Jetty Menu** does
   *not* switch activation policy — it uses a key, non-activating panel and briefly
   activates the app to focus its search field, handing activation back on close (no
   Dock-icon flash). Don't "fix" the menu to toggle `.regular`.
@@ -259,14 +286,17 @@ feature: two tiles pointing at one app are allowed to differ.
 - **Do** assume Developer ID + notarization (not the App Store) — the sandbox can't
   grant the Accessibility access the later window features need.
 - **Don't** add heavy dependencies; prefer system frameworks.
-- **Don't** persist absolute window frames, reserve screen space, or let a dock/menu
-  panel activate the app (except the Jetty Menu's deliberate focus hand-off).
+- **Don't** persist absolute window frames, move other apps' windows, reserve screen
+  space other than through the macOS Dock, or let a dock/menu panel activate the app
+  (except the Jetty Menu's deliberate focus hand-off).
 - **Don't** reach for private APIs in the core. The one private-API use that has
   shipped — the **MediaRemote** bridge behind the **opt-in** now-playing tile — is
   isolated under `MediaRemote/`, `dlopen`-based, and **fails closed** (returns nil →
   plain music glyph) when unavailable; keep any future private-API use the same way
-  (isolated, opt-in, fail-closed). Others contemplated for *later* features
-  (`_AXUIElementGetWindow`, `AXStatusLabel`) must likewise be weak-imported and isolated.
+  (isolated, opt-in, fail-closed). `_AXUIElementGetWindow` has shipped the same way
+  (resolved with `dlsym` in `Windows/AppWindows.swift`, used by window peek and
+  minimized windows). `AXStatusLabel` and any other undocumented attribute of the
+  macOS Dock stay inside `SystemDockReader`.
 
 <!-- shared-rules:start -->
 

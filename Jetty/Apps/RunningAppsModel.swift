@@ -73,15 +73,16 @@ final class RunningAppsModel: ObservableObject {
                                            name: app.localizedName ?? "App",
                                            isActive: app.isActive,
                                            pid: app.processIdentifier,
-                                           launchDate: app.launchDate))
+                                           launchDate: app.launchDate,
+                                           isHidden: app.isHidden))
         }
         indexByBundle = index
         indexByPID = pidIndex
-        // Equality gate (F-P4): `didHide`/`didUnhide` can't change the snapshot
-        // (`RunningAppInfo` carries no hidden flag), so skip the publish when nothing
-        // changed and spare downstream a full rebuild + relayout. `RunningAppInfo`'s
-        // synthesized `==` compares every stored field (bundleIdentifier, name,
-        // isActive, pid, launchDate), so activate/deactivate and relaunches propagate.
+        // Equality gate (F-P4): skip the publish when nothing changed and spare
+        // downstream a full rebuild + relayout. `RunningAppInfo`'s synthesized `==`
+        // compares every stored field (bundleIdentifier, name, isActive, pid,
+        // launchDate, isHidden), so activate/deactivate, hide/unhide and relaunches
+        // propagate.
         if snapshot != apps { apps = snapshot }
     }
 

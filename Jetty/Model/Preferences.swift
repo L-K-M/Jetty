@@ -52,6 +52,10 @@ final class Preferences: ObservableObject {
         static let glyphHex = "#FFFFFF"
         static let showLabels = false
         static let accentGlow = true
+        // Running-app tiles: dim hidden apps (off, as in the macOS Dock) and bounce
+        // an app's tile while it opens (on, as in the macOS Dock).
+        static let dimHiddenApps = false
+        static let bounceWhileLaunching = true
         static let windowPreviewMode = WindowPreviewMode.names
         // Position
         static let edge = DockEdge.bottom
@@ -126,6 +130,8 @@ final class Preferences: ObservableObject {
         static let indicatorHex = "indicatorHex"
         static let showLabels = "showLabels"
         static let accentGlow = "accentGlow"
+        static let dimHiddenApps = "dimHiddenApps"
+        static let bounceWhileLaunching = "bounceWhileLaunching"
         static let windowPreviewMode = "windowPreviewMode"
         static let edge = "edge"
         static let alignment = "alignment"
@@ -193,6 +199,8 @@ final class Preferences: ObservableObject {
     @Published var glyphHex: String { didSet { defaults.set(glyphHex, forKey: Key.glyphHex) } }
     @Published var showLabels: Bool { didSet { defaults.set(showLabels, forKey: Key.showLabels) } }
     @Published var accentGlow: Bool { didSet { defaults.set(accentGlow, forKey: Key.accentGlow) } }
+    @Published var dimHiddenApps: Bool { didSet { defaults.set(dimHiddenApps, forKey: Key.dimHiddenApps) } }
+    @Published var bounceWhileLaunching: Bool { didSet { defaults.set(bounceWhileLaunching, forKey: Key.bounceWhileLaunching) } }
     @Published var windowPreviewMode: WindowPreviewMode { didSet { defaults.set(windowPreviewMode.rawValue, forKey: Key.windowPreviewMode) } }
 
     // MARK: Position
@@ -314,6 +322,8 @@ final class Preferences: ObservableObject {
         glyphHex = string(Key.glyphHex, d.glyphHex)
         showLabels = bool(Key.showLabels, d.showLabels)
         accentGlow = bool(Key.accentGlow, d.accentGlow)
+        dimHiddenApps = bool(Key.dimHiddenApps, d.dimHiddenApps)
+        bounceWhileLaunching = bool(Key.bounceWhileLaunching, d.bounceWhileLaunching)
         windowPreviewMode = WindowPreviewMode(rawValue: string(Key.windowPreviewMode, d.windowPreviewMode.rawValue)) ?? d.windowPreviewMode
 
         edge = DockEdge(rawValue: string(Key.edge, d.edge.rawValue)) ?? d.edge

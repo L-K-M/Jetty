@@ -282,4 +282,18 @@ final class DockTileMergeTests: XCTestCase {
         let anonymous = RunningAppInfo(bundleIdentifier: nil, name: "helper", isActive: false, pid: 7)
         XCTAssertEqual(anonymous.id, "pid:7")
     }
+
+    func testHiddenStateCarriesIntoPinnedAndRunningOnlyTiles() {
+        let mail = DockItem(kind: .application, displayName: "Mail", bundleIdentifier: "com.apple.mail")
+        let running = [
+            RunningAppInfo(bundleIdentifier: "com.apple.finder", name: "Finder", isActive: false, pid: 1, isHidden: true),
+            RunningAppInfo(bundleIdentifier: "com.apple.Safari", name: "Safari", isActive: false, pid: 2, isHidden: true),
+            RunningAppInfo(bundleIdentifier: "com.apple.Notes", name: "Notes", isActive: true, pid: 3),
+        ]
+        let tiles = DockTileMerge.makeTiles(pinned: [finderItem(), mail], running: running, showRunningApps: true)
+        XCTAssertEqual(tiles.map(\.id), ["app:com.apple.finder", "app:com.apple.mail",
+                                         "app:com.apple.Safari", "app:com.apple.Notes"])
+        // Pinned and hidden, pinned and not running, running-only hidden, running-only shown.
+        XCTAssertEqual(tiles.map(\.isHidden), [true, false, true, false])
+    }
 }

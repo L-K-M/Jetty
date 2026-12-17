@@ -19,6 +19,8 @@ struct DockTile: Identifiable {
     var itemID: UUID?
     var isRunning: Bool
     var isActive: Bool
+    /// The running app is hidden (⌘H), so the tile can dim.
+    var isHidden: Bool = false
     /// Process id for a running-only tile, so a bundle-less app can still be activated
     /// by PID when there's no bundle id or app URL (ISSUE-1).
     var pid: pid_t?

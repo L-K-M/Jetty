@@ -214,6 +214,17 @@ final class DockLayoutTests: XCTestCase {
                           DockLayout.labelHeadroom(iconSize: 64))
     }
 
+    func testLaunchBounceHeadroomStacksOnMagnification() {
+        let bounce = 52 * DockLayout.launchBounceFactor
+        // Unmagnified: just the bounce.
+        XCTAssertEqual(DockLayout.launchBounceHeadroom(iconSize: 52, magnification: 1), bounce, accuracy: 0.001)
+        // The clicked tile is usually magnified under the pointer, so the bounce
+        // rides on top of the magnified icon: 52 × 0.5 + bounce.
+        XCTAssertEqual(DockLayout.launchBounceHeadroom(iconSize: 52, magnification: 1.5), 26 + bounce, accuracy: 0.001)
+        // Magnification below 1 never shrinks it.
+        XCTAssertEqual(DockLayout.launchBounceHeadroom(iconSize: 52, magnification: 0.5), bounce, accuracy: 0.001)
+    }
+
     func testClockZoomHeadroom() {
         // No zoom → no headroom: the face already fits inside the resting strip.
         XCTAssertEqual(DockLayout.clockZoomHeadroom(iconSize: 52, padding: 10, zoom: 1.0), 0, accuracy: 0.001)

@@ -210,4 +210,22 @@ final class PreferencesTests: XCTestCase {
         XCTAssertEqual(prefs.appClickAction, Preferences.Default.appClickAction)
         XCTAssertEqual(prefs.folderShiftClickAction, Preferences.Default.folderShiftClickAction)
     }
+
+    // MARK: Hidden and opening apps
+
+    func testHiddenAndLaunchingDefaultsMatchTheMacOSDock() {
+        let prefs = Preferences(defaults: freshDefaults())
+        XCTAssertFalse(prefs.dimHiddenApps)
+        XCTAssertTrue(prefs.bounceWhileLaunching)
+    }
+
+    func testHiddenAndLaunchingTogglesRoundTrip() {
+        let defaults = freshDefaults()
+        let a = Preferences(defaults: defaults)
+        a.dimHiddenApps = true
+        a.bounceWhileLaunching = false
+        let b = Preferences(defaults: defaults)
+        XCTAssertTrue(b.dimHiddenApps)
+        XCTAssertFalse(b.bounceWhileLaunching)
+    }
 }

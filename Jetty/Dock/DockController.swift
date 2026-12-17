@@ -33,6 +33,10 @@ final class DockController {
     private var wakeObserver: NSObjectProtocol?
     private var trashVolumeObservers: [NSObjectProtocol] = []
     private var trashWork: DispatchWorkItem?
+    /// App launch/terminate observers that start and stop the launch bounce.
+    private var launchObservers: [NSObjectProtocol] = []
+    /// Per bundle id, the give-up timer for a bouncing tile.
+    private var launchBounceTimeouts: [String: DispatchWorkItem] = [:]
 
     /// Last-seen "structural" preference signatures, so a preference mutation only
     /// does the work it actually needs: pure-appearance tweaks (opacity/tint/corner/
@@ -108,6 +112,9 @@ final class DockController {
         }
         trashVolumeObservers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0) }
         trashVolumeObservers.removeAll()
+        launchObservers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0) }
+        launchObservers.removeAll()
+        Array(launchBounceTimeouts.keys).forEach { endLaunchBounce(bundleID: $0) }
         cancellables.removeAll()
         registry.onChange = nil
         trashMonitor.onChange = nil
@@ -161,6 +168,27 @@ final class DockController {
                 }
             trashVolumeObservers.append(observer)
         }
+
+        // The launch bounce also covers apps opened elsewhere (Finder, Spotlight) when
+        // macOS announces the launch, and stops once the app has finished launching
+        // or quit.
+        let launchEvents: [(NSNotification.Name, Bool)] = [
+            (NSWorkspace.willLaunchApplicationNotification, true),
+            (NSWorkspace.didLaunchApplicationNotification, false),
+            (NSWorkspace.didTerminateApplicationNotification, false),
+        ]
+        for (name, launching) in launchEvents {
+            let observer = NSWorkspace.shared.notificationCenter.addObserver(
+                forName: name, object: nil, queue: .main) { [weak self] note in
+                    let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+                    if launching {
+                        self?.beginLaunchBounce(bundleID: app?.bundleIdentifier)
+                    } else {
+                        self?.endLaunchBounce(bundleID: app?.bundleIdentifier)
+                    }
+                }
+            launchObservers.append(observer)
+        }
     }
 
     private func applyPreferenceChange() {
@@ -207,9 +235,11 @@ final class DockController {
             model: [String(p.showRunningApps), p.trashIconStyle.rawValue].joined(separator: "|"),
             layout: [String(p.iconSize), String(p.tileSpacing), String(p.magnificationEnabled),
                      String(p.magnification), String(p.autoHide), p.revealTrigger.rawValue,
-                     // The face style/zoom change the panel's clock headroom
+                     // The face style/zoom, hover labels and the launch bounce all
+                     // change the panel's across-axis headroom
                      // (DockPanelController.contentSize), so they must relayout.
-                     p.clockFace.rawValue, String(p.clockFaceZoom)].joined(separator: "|"),
+                     p.clockFace.rawValue, String(p.clockFaceZoom), String(p.showLabels),
+                     String(p.bounceWhileLaunching)].joined(separator: "|"),
             hotkeys: p.toggleHotkey.jsonString + "·" + p.menuHotkey.jsonString
         )
     }
@@ -721,7 +751,17 @@ final class DockController {
 
         switch plan.primary {
         case .launch:
-            if let appURL { AppLauncher.launchApplication(at: appURL) }
+            guard let appURL else { break }
+            let bundleID = tile.bundleIdentifier
+            beginLaunchBounce(bundleID: bundleID)
+            AppLauncher.launchApplication(at: appURL) { [weak self] app, error in
+                // Launch Services answers once the launch has started. A failed
+                // launch, or an app that turns out to be running already, stops
+                // bouncing here; the rest stop when the app finishes launching.
+                if error != nil || app?.isFinishedLaunching == true {
+                    self?.endLaunchBounce(bundleID: bundleID)
+                }
+            }
         case .activate(let allWindows):
             if let running { AppLauncher.activate(running, allWindows: allWindows) }
         case .reopen(let allWindows):
@@ -744,6 +784,29 @@ final class DockController {
         case .others:
             AppLauncher.hideOtherApplications(keeping: running)
         }
+    }
+
+    // MARK: Launch bounce
+
+    /// How long a tile bounces at most, in case an app never reports that it has
+    /// finished launching.
+    private static let launchBounceTimeout: TimeInterval = 30
+
+    /// Bounces the tiles of the app with `bundleID` until it finishes launching
+    /// (Appearance ▸ Bounce apps while they open).
+    private func beginLaunchBounce(bundleID: String?) {
+        guard preferences.bounceWhileLaunching, let bundleID else { return }
+        model.setLaunching(true, bundleID: bundleID)
+        launchBounceTimeouts[bundleID]?.cancel()
+        let timeout = DispatchWorkItem { [weak self] in self?.endLaunchBounce(bundleID: bundleID) }
+        launchBounceTimeouts[bundleID] = timeout
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.launchBounceTimeout, execute: timeout)
+    }
+
+    private func endLaunchBounce(bundleID: String?) {
+        guard let bundleID else { return }
+        launchBounceTimeouts.removeValue(forKey: bundleID)?.cancel()
+        model.setLaunching(false, bundleID: bundleID)
     }
 
     /// The app bundle a tile opens: its live (bookmark-resolved) URL, else the one

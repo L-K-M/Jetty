@@ -25,10 +25,17 @@ enum AppLauncher {
         }
     }
 
-    static func launchApplication(at url: URL) {
+    /// Opens the app at `url`. `completion`, if given, runs on the main queue once
+    /// Launch Services has started the launch (or failed to); the app may not have
+    /// finished launching yet.
+    static func launchApplication(at url: URL,
+                                  completion: ((NSRunningApplication?, Error?) -> Void)? = nil) {
         let config = NSWorkspace.OpenConfiguration()
         config.activates = true
-        NSWorkspace.shared.openApplication(at: url, configuration: config, completionHandler: nil)
+        NSWorkspace.shared.openApplication(at: url, configuration: config) { app, error in
+            guard let completion else { return }
+            DispatchQueue.main.async { completion(app, error) }
+        }
     }
 
     /// Brings an already-running app forward without yanking focus more than needed,

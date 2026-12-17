@@ -453,6 +453,11 @@ final class DockPanelController {
         if preferences.showLabels {
             across = max(across, DockLayout.labelHeadroom(iconSize: icon))
         }
+        // An opening app's tile bounces toward screen center; without room the panel
+        // bounds would clip the bounce.
+        if preferences.bounceWhileLaunching {
+            across = max(across, DockLayout.launchBounceHeadroom(iconSize: icon, magnification: magFactor))
+        }
         guard along > 0 || across > 0 else { return base }
         return anchor.edge.isHorizontal
             ? CGSize(width: base.width + along, height: base.height + across)

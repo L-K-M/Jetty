@@ -30,6 +30,10 @@ final class DockModel: ObservableObject {
     /// Best-effort Not Responding state, keyed by exact process identity. This changes
     /// tile overlays only; it must not rebuild or relayout the dock.
     @Published private(set) var unresponsivePIDs = Set<pid_t>()
+    /// Bundle ids of apps that are opening, so their tiles bounce until the app
+    /// finishes launching. Like `unresponsivePIDs`, this changes tile rendering
+    /// only; it must not rebuild or relayout the dock.
+    @Published private(set) var launchingBundleIDs = Set<String>()
 
     /// `DockModel.`, not `Self.`, and it has to stay that way: a stored property
     /// initializer runs before there is a `self`, so `Self` is the covariant dynamic
@@ -100,6 +104,20 @@ final class DockModel: ObservableObject {
 
     func isUnresponsive(pid: pid_t?) -> Bool {
         pid.map(unresponsivePIDs.contains) ?? false
+    }
+
+    func setLaunching(_ launching: Bool, bundleID: String) {
+        guard launchingBundleIDs.contains(bundleID) != launching else { return }
+        if launching {
+            launchingBundleIDs.insert(bundleID)
+        } else {
+            launchingBundleIDs.remove(bundleID)
+        }
+    }
+
+    func isLaunching(_ tile: DockTile) -> Bool {
+        guard tile.kind == .application, let bundleID = tile.bundleIdentifier else { return false }
+        return launchingBundleIDs.contains(bundleID)
     }
 
     /// The currently resolved Trash fullness, pushed by the controller's

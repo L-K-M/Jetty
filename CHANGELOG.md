@@ -13,6 +13,11 @@
   contents, or do nothing. Plain and ⌘ clicks work as before. New: ⌥-click
   hides the app you were in and ⌥⌘-click hides all other apps, as in the macOS
   Dock, and ⇧-click on a folder shows its contents.
+- An app's tile bounces while the app opens, as in the macOS Dock, and hidden
+  apps can dim. Turn either off or on in Settings ▸ Appearance ▸ Indicators &
+  labels. With Reduce Motion on, the tile pulses instead of bouncing.
+- Turning Show name on hover on or off now resizes the dock right away, so the
+  label is no longer clipped until something else changes.
 - Theme import also reads Invoque themes, and reads Zap themes through Livery
   0.2.0's shared theme reader. A Zap theme with a wrong-typed field, or one
   carrying only less common Zap keys, now imports instead of failing. A Zap or

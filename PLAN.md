@@ -381,6 +381,11 @@ the lifecycle and pinning actions it can target reliably.
 - **Running & launching indicators** come from `NSWorkspace.runningApplications`
   (filtered to `activationPolicy == .regular`) plus `didLaunch`/`didTerminate`/
   `didActivate`/`didHide` notifications — exactly how uBar/ActiveDock drive theirs.
+  A hidden app's tile can dim (Appearance ▸ Dim hidden apps, off by default). An
+  opening app's tile bounces (on by default) from the click, or from `willLaunch` for
+  apps opened elsewhere, until `didLaunch`, `didTerminate`, a failed launch or a
+  30-second cap; the panel budgets across-axis room for it
+  (`DockLayout.launchBounceHeadroom`), and Reduce Motion turns it into a pulse.
 - **Not Responding** is best-effort and never guessed permission-free: if Accessibility
   is already granted, three consecutive bounded AX messaging failures add a static badge.
   Jetty never prompts solely for this; Force Quit remains permission-free and available.

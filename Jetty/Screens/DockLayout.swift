@@ -56,6 +56,10 @@ enum DockLayout {
     /// long costs nothing visible.
     static let hoverLabelCapsuleExtent: CGFloat = 16
 
+    /// How high an opening app's tile bounces toward screen center, as a fraction of
+    /// the icon size (`DockTileView`'s launch bounce; `launchBounceHeadroom`).
+    static let launchBounceFactor: CGFloat = 0.3
+
     /// Slack between a zoomed watch face's width and the width of the tile budgeted
     /// for it, as a fraction of the tile height, so the face never runs flush into its
     /// neighbours. Numerically twice `clockFaceEdgePadding`, and **not derived from
@@ -177,6 +181,14 @@ enum DockLayout {
     /// and hides it entirely when magnification is off. Pure, unit-tested.
     static func labelHeadroom(iconSize: CGFloat) -> CGFloat {
         iconSize * hoverLabelOffsetFactor + hoverLabelCapsuleExtent
+    }
+
+    /// Across-axis window headroom so an opening app's bouncing tile stays inside the
+    /// panel. The clicked tile is usually still under the pointer, so it bounces at
+    /// full magnification: the bounce comes on top of the magnified icon's own
+    /// headroom. Pure, unit-tested.
+    static func launchBounceHeadroom(iconSize: CGFloat, magnification: CGFloat) -> CGFloat {
+        (max(magnification, 1) - 1) * iconSize + iconSize * launchBounceFactor
     }
 
     // MARK: Revealed frame

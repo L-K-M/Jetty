@@ -13,6 +13,8 @@ struct RunningAppInfo: Equatable, Identifiable {
     var isActive: Bool
     var pid: pid_t
     var launchDate: Date? = nil
+    /// Hidden with ⌘H or Hide, so its tile can dim (Appearance ▸ Dim hidden apps).
+    var isHidden: Bool = false
 
     var id: String { bundleIdentifier ?? "pid:\(pid)" }
 }

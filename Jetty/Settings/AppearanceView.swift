@@ -57,6 +57,8 @@ struct AppearanceView: View {
                 ColorPicker("Indicator color", selection: jettyColorBinding($preferences.indicatorHex))
                 Toggle("Show name on hover", isOn: $preferences.showLabels)
                 Toggle("Accent glow on hover", isOn: $preferences.accentGlow)
+                Toggle("Dim hidden apps", isOn: $preferences.dimHiddenApps)
+                Toggle("Bounce apps while they open", isOn: $preferences.bounceWhileLaunching)
             }
 
             Section("Retro flourishes") {

@@ -53,8 +53,8 @@ enum DockTileMerge {
             guard seenRunningIDs.insert(resolved.id).inserted else { return nil }
             return DockTile(id: "app:\(resolved.id)", kind: .application, displayName: resolved.name,
                             bundleIdentifier: resolved.bundleIdentifier, url: nil, itemID: nil,
-                            isRunning: true, isActive: resolved.isActive, pid: resolved.pid,
-                            customIconPath: nil, folderDisplay: nil)
+                            isRunning: true, isActive: resolved.isActive, isHidden: resolved.isHidden,
+                            pid: resolved.pid, customIconPath: nil, folderDisplay: nil)
         }
 
         var slots: [DockSlot] = []
@@ -123,7 +123,8 @@ enum DockTileMerge {
             let tile = DockTile(id: tileID, kind: kind, displayName: displayName,
                                  bundleIdentifier: isTrash ? nil : item.bundleIdentifier,
                                  url: isTrash ? nil : item.url, itemID: item.id,
-                                  isRunning: info != nil, isActive: info?.isActive ?? false, pid: info?.pid,
+                                 isRunning: info != nil, isActive: info?.isActive ?? false,
+                                 isHidden: info?.isHidden ?? false, pid: info?.pid,
                                  customIconPath: customIconPath,
                                  // Complete the normalisation: `url`, `bundleIdentifier`
                                  // and `customIconPath` are already dropped, and a

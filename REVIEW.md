@@ -527,8 +527,8 @@ Highest-value ideas and dependent follow-ons:
 - Where Is My Dock edge pulses, one-time wake/display-recovery breathing, and an
   opt-in stuck-dock self-heal watchdog; use an edge-reveal heat map only as a diagnostic
   tool rather than background telemetry.
-- Finder-style spring-loaded stack folders, last-hover spatial memory, command-hover
-  path reveal, and bounce-on-launch.
+- Finder-style spring-loaded stack folders, last-hover spatial memory, and
+  command-hover path reveal.
 - Continuous overflow zoom with hysteresis, temporary Option-hover face zoom, animated
   CRT flicker, and accessible Color Time narration.
 - Window close controls, drag-out transient widgets, per-Space tile filters, and later
@@ -581,6 +581,11 @@ pairwise matrix unless a full cross-product is required for a release blocker.
   app with no windows (Finder, Safari) opens one; Hide Previous and Hide Others never
   hide the dock or Settings. Every folder action, including Show Contents over a
   stack that pointing already opened.
+- Hidden and opening apps: with Dim hidden apps on, ⌘H dims the tile and showing the
+  app restores it. An app opened from the dock, Finder or Spotlight bounces on every
+  edge until its windows appear, including while magnified under the pointer, with
+  magnification and labels off, and in the overflow state (pulse); a launch that
+  fails stops bouncing; Reduce Motion pulses instead.
 - Signed release: mount the DMG, inspect contents, verify Team ID, entitlements,
   notarization, and quarantine; update; normal quit restore; force-termination recovery.
 - Jetty Prime naming (display name only; the bundle is still Jetty.app): About, both

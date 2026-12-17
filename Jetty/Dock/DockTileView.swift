@@ -14,6 +14,9 @@ struct DockTileView: View {
     let scale: CGFloat
     let isHovered: Bool
     let isUnresponsive: Bool
+    /// The app is opening (`DockModel.isLaunching`), so the tile bounces
+    /// (Appearance ▸ Bounce apps while they open).
+    var isLaunching: Bool = false
     /// The edge this dock is anchored to (from the panel's anchor, not the global
     /// preference) so per-display docks with different edges lay out correctly (BUG-4).
     let edge: DockEdge
@@ -21,6 +24,9 @@ struct DockTileView: View {
     /// state, where the scroll viewport would clip the oversize face (the same
     /// reason magnification is suspended there).
     var allowsClockZoom: Bool = true
+    /// Whether an opening app may bounce out of the strip. Off in the overflow-scroll
+    /// state for the same reason as `allowsClockZoom`; the tile pulses instead.
+    var allowsLaunchBounce: Bool = true
     /// Whether this tile has its own file-drop action (app opens files, Trash deletes).
     /// Other tiles still let the dock background pin drops, but don't show as targets.
     var acceptsFileDrop: Bool = false
@@ -35,6 +41,8 @@ struct DockTileView: View {
     @State private var isPrimaryPressed = false
     @State private var actionPulse = false
     @State private var dropAcceptedPulse = false
+    /// Flips back and forth while the app opens; drives the bounce (or the pulse).
+    @State private var launchPhase = false
 
     var body: some View {
         visual
@@ -89,6 +97,8 @@ struct DockTileView: View {
             .animation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.55),
                        value: dropAcceptedPulse)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: isDropTargeted)
+            .onAppear { updateLaunchAnimation() }
+            .onChange(of: showsLaunch) { _ in updateLaunchAnimation() }
     }
 
     /// The icon (or widget) with its magnification scale, indicator, and label. The
@@ -96,10 +106,13 @@ struct DockTileView: View {
     /// can't bloom past the dock's edges), not here on the icon.
     private var visual: some View {
         content
+            .opacity(iconOpacity)
             .frame(width: tileWidth, height: baseSize)
             .scaleEffect(scale, anchor: scaleAnchor)
             .scaleEffect(isPrimaryPressed && !reduceMotion ? 0.94 : 1,
                          anchor: scaleAnchor)
+            // The indicator and label overlays below stay put: only the icon bounces.
+            .offset(launchBounceOffset)
             .brightness(isPrimaryPressed ? -0.10 : 0)
             // Behind the icon, not over it: an overlay darkened the icon and drew
             // the stroke across its edges (the system Dock's pressed look sits
@@ -135,8 +148,13 @@ struct DockTileView: View {
     }
 
     private var accessibilityValue: String {
-        guard tile.kind == .application, tile.isRunning else { return "" }
-        return isUnresponsive ? "Running, Not Responding" : "Running"
+        guard tile.kind == .application else { return "" }
+        if isLaunching { return "Opening" }
+        guard tile.isRunning else { return "" }
+        var states = ["Running"]
+        if tile.isHidden { states.append("Hidden") }
+        if isUnresponsive { states.append("Not Responding") }
+        return states.joined(separator: ", ")
     }
 
     private var isActionable: Bool {
@@ -170,6 +188,56 @@ struct DockTileView: View {
                 .accessibilityHidden(true)
         }
     }
+
+    // MARK: Hidden and opening apps
+
+    /// Whether to show this tile as opening: the app is launching and the bounce is
+    /// turned on.
+    private var showsLaunch: Bool {
+        isLaunching && preferences.bounceWhileLaunching
+    }
+
+    /// Opening apps bounce, unless Reduce Motion is on or the overflow-scroll
+    /// viewport would clip the bounce: then the icon pulses in place instead.
+    private var bouncesWhileLaunching: Bool {
+        showsLaunch && allowsLaunchBounce && !reduceMotion
+    }
+
+    private var iconOpacity: Double {
+        if showsLaunch && !bouncesWhileLaunching && launchPhase { return Self.dimmedOpacity }
+        if tile.kind == .application && tile.isHidden && preferences.dimHiddenApps { return Self.dimmedOpacity }
+        return 1
+    }
+
+    private static let dimmedOpacity = 0.45
+
+    /// Toward screen center, `DockLayout.launchBounceFactor` of the icon size; the
+    /// panel budgets the room for it (`DockLayout.launchBounceHeadroom`).
+    private var launchBounceOffset: CGSize {
+        guard bouncesWhileLaunching, launchPhase else { return .zero }
+        let height = baseSize * DockLayout.launchBounceFactor
+        switch edge {
+        case .bottom: return CGSize(width: 0, height: -height)
+        case .top: return CGSize(width: 0, height: height)
+        case .left: return CGSize(width: height, height: 0)
+        case .right: return CGSize(width: -height, height: 0)
+        }
+    }
+
+    /// Starts the repeating bounce (or pulse) while the app opens, and settles the
+    /// icon back into place once it has.
+    private func updateLaunchAnimation() {
+        guard showsLaunch else {
+            withAnimation(.easeOut(duration: 0.15)) { launchPhase = false }
+            return
+        }
+        launchPhase = false
+        withAnimation(.easeInOut(duration: Self.launchBounceDuration).repeatForever(autoreverses: true)) {
+            launchPhase = true
+        }
+    }
+
+    private static let launchBounceDuration = 0.32
 
     // MARK: Content per kind
 

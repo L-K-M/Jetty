@@ -324,10 +324,13 @@ struct DockView: View {
             scale: currentScale,
             isHovered: hoveredTileID == tile.id,
             isUnresponsive: model.isUnresponsive(pid: tile.pid),
+            isLaunching: model.isLaunching(tile),
             edge: anchor.edge,
             // The overflow-scroll state passes magnifies=false; its viewport
-            // clips, so the face zoom is suspended alongside magnification.
+            // clips, so the face zoom and the launch bounce are suspended
+            // alongside magnification.
             allowsClockZoom: magnifies,
+            allowsLaunchBounce: magnifies,
             acceptsFileDrop: tileAcceptsFileDrop(tile),
             onTap: { model.onOpenTile?(tile) },
             onHoverChanged: { inside in

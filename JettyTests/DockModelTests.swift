@@ -76,4 +76,21 @@ final class DockModelTests: XCTestCase {
         XCTAssertEqual(TrashStateResolver.plan(probe: .unknown, finderAutomationGranted: false),
                        .indeterminate)
     }
+
+    func testLaunchingStateMatchesAppTilesByBundleID() {
+        let model = DockModel()
+        let safari = DockTile(id: "app:com.apple.Safari", kind: .application, displayName: "Safari",
+                              bundleIdentifier: "com.apple.Safari", url: nil, itemID: nil,
+                              isRunning: false, isActive: false)
+        XCTAssertFalse(model.isLaunching(safari))
+        model.setLaunching(true, bundleID: "com.apple.Safari")
+        XCTAssertTrue(model.isLaunching(safari))
+        // Only app tiles bounce, whatever bundle id they carry.
+        var folder = safari
+        folder.kind = .folder
+        XCTAssertFalse(model.isLaunching(folder))
+        model.setLaunching(false, bundleID: "com.apple.Safari")
+        XCTAssertFalse(model.isLaunching(safari))
+        XCTAssertTrue(model.launchingBundleIDs.isEmpty)
+    }
 }

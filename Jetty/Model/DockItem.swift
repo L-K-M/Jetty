@@ -49,6 +49,13 @@ struct DockItem: Codable, Identifiable, Equatable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
         kind = try c.decode(DockItemKind.self, forKey: .kind)
+        // Tiles Jetty Prime adds by itself stand for live state (a minimized window,
+        // a Handoff offer) that a saved or imported item can't carry. Refuse one, so
+        // the lossy decoders drop it like an unknown kind.
+        if kind.isRuntimeOnly {
+            throw DecodingError.dataCorruptedError(forKey: .kind, in: c,
+                                                   debugDescription: "\(kind.rawValue) tiles are never stored")
+        }
         displayName = try c.decodeIfPresent(String.self, forKey: .displayName) ?? ""
         bookmark = try c.decodeIfPresent(Data.self, forKey: .bookmark)
         url = try c.decodeIfPresent(URL.self, forKey: .url)

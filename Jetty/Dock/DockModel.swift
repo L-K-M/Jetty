@@ -80,7 +80,7 @@ final class DockModel: ObservableObject {
     /// A file drag entered (true) or left (false) a tile; drives spring-loaded folders.
     var onDropHover: ((DockTile, Bool) -> Void)?
     /// Builds the synthesized right-click menu for a tile (see PLAN.md §7).
-    var onRequestContextActions: ((DockTile) -> [DockContextAction])?
+    var onRequestContextActions: ((DockTile, DockContextAction.Purpose) -> [DockContextAction])?
     /// Holds auto-hide while a native context menu is tracking outside the dock panel.
     var onContextMenuPresentationChanged: ((String, Bool) -> Void)?
     /// Drag-to-reorder: the new order of the reorderable slots' backing item ids.
@@ -178,10 +178,12 @@ final class DockModel: ObservableObject {
     func rebuild(pinned: [DockItem], running: [RunningAppInfo], showRunningApps: Bool,
                  runningFilter: RunningAppsFilter = RunningAppsFilter(),
                  minimizedWindows: [MinimizedWindowInfo] = [],
-                 windowThumbnails: [UInt32: NSImage] = [:]) {
+                 windowThumbnails: [UInt32: NSImage] = [:],
+                 handoffItems: [HandoffItemInfo] = []) {
         let now = Date().timeIntervalSinceReferenceDate
         let built = DockTileMerge.makeSlots(pinned: pinned, running: running, showRunningApps: showRunningApps,
-                                            runningFilter: runningFilter, minimizedWindows: minimizedWindows)
+                                            runningFilter: runningFilter, minimizedWindows: minimizedWindows,
+                                            handoffItems: handoffItems)
         slots = built.map { slot in
             DockSlot(id: slot.id, itemID: slot.itemID,
                       tiles: slot.tiles.map { tile in
@@ -235,9 +237,9 @@ final class DockModel: ObservableObject {
                 image = JettyIcons.shared.icon(for: target(for: tile, url: url))
                     ?? NSWorkspace.shared.icon(forFile: url.path)
             }
-        case .minimizedWindow:
+        case .minimizedWindow, .handoff:
             // The window's app: a badge on the thumbnail, or the picture itself
-            // without Screen Recording.
+            // without Screen Recording. For Handoff, the Mac app that continues.
             if let url = appURL(forBundleID: tile.bundleIdentifier) {
                 image = JettyIcons.shared.icon(for: .application(bundleURL: url, bundleIdentifier: tile.bundleIdentifier))
                     ?? NSWorkspace.shared.icon(forFile: url.path)

@@ -51,6 +51,9 @@ Zap, and Top Drawer all draw it.
   while you play a game full screen (Game Mode).
 - **Minimized windows** (opt-in) get their own tiles, with a picture of each window,
   as in the macOS Dock.
+- **Handoff and Dock menus** (opt-in). Continue what you were doing on your iPhone,
+  iPad or another Mac from a tile in the dock, and find an app's own Dock menu items
+  (Safari's New Window, Music's playback controls) in its tile's menu.
 - **Running apps your way.** Sort the running apps you haven't pinned by the order you
   opened them or by name, and leave out the ones you never want to see.
 - **A Dock icon if you want one.** Jetty Prime runs from the menu bar; turn on its
@@ -117,7 +120,9 @@ glyph) if the framework is unavailable. **Hover window previews** (opt-in) show 
 windows when you hover its tile: the default **Window names** mode needs nothing;
 **Live thumbnails** ask for **Screen Recording**, and click-to-raise / minimize a
 specific window asks for **Accessibility**. **Minimized windows** (opt-in) need
-Accessibility to find the windows, and Screen Recording for their pictures. Accessibility also enables best-effort Not
+Accessibility to find the windows, and Screen Recording for their pictures. **Handoff
+items** and apps' **Dock menu items** (opt-in) need Accessibility too, because Jetty Prime
+reads them from the macOS Dock. Accessibility also enables best-effort Not
 Responding badges; Force Quit itself needs no permission. Jetty Prime works fully without either.
 
 ## Distribution

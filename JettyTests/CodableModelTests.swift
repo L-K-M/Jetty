@@ -81,6 +81,20 @@ final class CodableModelTests: XCTestCase {
         XCTAssertEqual(doc.items.map(\.kind), [.application, .clock])
     }
 
+    func testDropsTilesThatOnlyExistAtRuntime() throws {
+        // Minimized-window and Handoff tiles stand for live state; a hand-edited or
+        // imported file that names one must not pin a tile that can never work.
+        let json = Data("""
+        { "version": 2, "items": [
+            { "kind": "minimizedWindow" },
+            { "kind": "handoff", "displayName": "Safari" },
+            { "kind": "clock" }
+        ] }
+        """.utf8)
+        let doc = try JSONDecoder().decode(DockDocument.self, from: json)
+        XCTAssertEqual(doc.items.map(\.kind), [.clock])
+    }
+
     func testDecodesLossilyDroppingUnknownAnchorEdge() throws {
         let json = Data("""
         { "version": 1, "anchorsByDisplayUUID": {

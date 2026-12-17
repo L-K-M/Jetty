@@ -44,6 +44,13 @@
   restore every one. It needs Accessibility; with Screen Recording too, the
   tile shows a picture of the window. Jetty Prime doesn't intercept ⌘M, so
   macOS still animates minimizing toward its hidden Dock.
+- Handoff items can show in the dock (Settings ▸ Permissions ▸ From the macOS
+  Dock): when you're using an app on your iPhone, iPad or another Mac, its tile
+  appears near the end of the dock, and clicking it picks up where you left off.
+- An app's own Dock menu items, such as Safari's New Window or Music's playback
+  controls, can appear at the top of its tile's menu (Settings ▸ Permissions ▸
+  From the macOS Dock). Both need Accessibility, because only the macOS Dock
+  knows them; reading an app's menu briefly shows the macOS Dock's menu.
 - Reserve space for the dock (Settings ▸ General ▸ System Dock), so windows
   stay clear of it as they do of the macOS Dock. macOS doesn't let apps reserve
   space, so Jetty Prime shows the macOS Dock on the same edge as the dock on

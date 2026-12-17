@@ -47,9 +47,16 @@ struct PermissionsView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
 
+            Section("From the macOS Dock") {
+                Toggle("Show Handoff items in the dock", isOn: $preferences.showHandoffItems)
+                Toggle("Add apps’ own Dock menu items to their menus", isOn: $preferences.showDockMenuItems)
+                Text("Handoff and an app’s own Dock menu items are only available from the macOS Dock, so Jetty Prime reads them from it, even while it’s hidden. Both need Accessibility. A Handoff item, an app you’re using on your iPhone, iPad or another Mac, gets a tile near the end of the dock: click it to pick up where you left off. An app’s own Dock menu items, such as Safari’s New Window, appear at the top of its tile’s menu. To read them, Jetty Prime opens the macOS Dock’s menu for a moment, so you may see it flash.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+
             Section("Accessibility — for window controls & app health") {
                 statusRow(granted: accessibilityTrusted)
-                Text("Lets Jetty Prime read window titles, raise/minimize a specific window, list and restore minimized windows, and show a best-effort Not Responding badge after repeated bounded checks. Jetty Prime never requests this permission solely for app-health checks. Without it, Force Quit remains available from an app's context menu.")
+                Text("Lets Jetty Prime read window titles, raise/minimize a specific window, list and restore minimized windows, read Handoff and Dock menu items from the macOS Dock, and show a best-effort Not Responding badge after repeated bounded checks. Jetty Prime never requests this permission solely for app-health checks. Without it, Force Quit remains available from an app's context menu.")
                     .font(.caption).foregroundStyle(.secondary)
                 HStack {
                     Button("Request…") { AccessibilityAuthorizer.prompt(); refresh() }

@@ -24,6 +24,7 @@ final class DockController {
     private let responsivenessMonitor = AppResponsivenessMonitor()
     private let gameModeMonitor = GameModeMonitor()
     private let minimizedWindows = MinimizedWindowsModel()
+    private let handoffMonitor = HandoffItemsMonitor()
     private let reservedSpaceBand = ReservedSpaceBand()
     /// Rechecks Reserve space while it's on (see `updateReservation`).
     private var reservationTimer: Timer?
@@ -99,6 +100,7 @@ final class DockController {
         configureResponsivenessMonitoring()
         configureGameModeMonitoring()
         configureMinimizedWindows()
+        configureHandoffMonitoring()
         observe()   // install volume/wake observers before the initial Trash arm/scan
         rebuildModel()
         reconcilePanels()
@@ -125,6 +127,8 @@ final class DockController {
         gameModeMonitor.stop()
         minimizedWindows.onChange = nil
         minimizedWindows.stop()
+        handoffMonitor.onChange = nil
+        handoffMonitor.stop()
         LiveSystemStats.shared.setRunning(false)
         peekWork?.cancel(); peekWork = nil
         windowPeek.hide()
@@ -235,6 +239,7 @@ final class DockController {
         applyDockIconPreference()
         configureGameModeMonitoring()
         configureMinimizedWindows()
+        configureHandoffMonitoring()
 
         // The system-Dock management toggle and Reserve space (cheap, always checked).
         applySystemDockPreference()
@@ -274,7 +279,7 @@ final class DockController {
             model: [String(p.showRunningApps), p.trashIconStyle.rawValue, String(p.trashNeverLooksFull),
                     p.runningAppsOrder.rawValue,
                     p.excludedRunningApps.joined(separator: ","),
-                    String(p.showMinimizedWindows)].joined(separator: "|"),
+                    String(p.showMinimizedWindows), String(p.showHandoffItems)].joined(separator: "|"),
             layout: [String(p.iconSize), String(p.tileSpacing), String(p.magnificationEnabled),
                      String(p.magnification), String(p.autoHide), p.revealTrigger.rawValue,
                      // The face style/zoom, hover labels and the launch bounce all
@@ -299,7 +304,8 @@ final class DockController {
                       runningFilter: RunningAppsFilter(excludedBundleIDs: Set(preferences.excludedRunningApps),
                                                        order: preferences.runningAppsOrder),
                       minimizedWindows: showsMinimized ? minimizedWindows.windows : [],
-                      windowThumbnails: showsMinimized ? minimizedWindows.thumbnails : [:])
+                      windowThumbnails: showsMinimized ? minimizedWindows.thumbnails : [:],
+                      handoffItems: preferences.showHandoffItems ? handoffMonitor.items : [])
         relayoutPanels()
         updateLiveStats()
     }
@@ -477,7 +483,9 @@ final class DockController {
         model.onOpenTile = { [weak self] tile in self?.open(tile) }
         model.onDropFiles = { [weak self] tile, urls in self?.handleDrop(urls, on: tile) }
         model.onDropHover = { [weak self] tile, targeted in self?.handleDropHover(over: tile, targeted: targeted) }
-        model.onRequestContextActions = { [weak self] tile in self?.contextActions(for: tile) ?? [] }
+        model.onRequestContextActions = { [weak self] tile, purpose in
+            self?.contextActions(for: tile, purpose: purpose) ?? []
+        }
         model.onContextMenuPresentationChanged = { [weak self] displayUUID, presented in
             guard let self else { return }
             self.panels[displayUUID]?.setInteractionHeld(presented)
@@ -790,6 +798,8 @@ final class DockController {
             return   // don't hide the dock; the menu is its own panel
         case .minimizedWindow:
             restoreMinimizedWindows(from: tile, modifiers: modifiers)
+        case .handoff:
+            continueHandoff(tile)
         case .separator, .spacer, .smallSpacer, .runningApps:
             return
         }
@@ -1123,7 +1133,7 @@ final class DockController {
 
     // MARK: Context menu
 
-    private func contextActions(for tile: DockTile) -> [DockContextAction] {
+    private func contextActions(for tile: DockTile, purpose: DockContextAction.Purpose) -> [DockContextAction] {
         var actions: [DockContextAction] = []
         switch tile.kind {
         case .application:
@@ -1133,6 +1143,7 @@ final class DockController {
             }
             let running = runningApplication(for: tile)
             if let running {
+                if purpose == .menu { actions += dockMenuActions(for: running) }
                 actions.append(DockContextAction(title: "Show") { AppLauncher.activate(running) })
                 actions.append(DockContextAction(title: running.isHidden ? "Unhide" : "Hide") {
                     if running.isHidden { running.unhide() } else { running.hide() }
@@ -1230,6 +1241,8 @@ final class DockController {
             actions.append(DockContextAction(title: "Reset") { PomodoroTimer.shared.reset() })
         case .jettyMenu:
             actions.append(DockContextAction(title: "Open Jetty Menu") { [weak self] in self?.openJettyMenu(from: tile) })
+        case .handoff:
+            actions.append(DockContextAction(title: "Open") { [weak self] in self?.continueHandoff(tile) })
         case .minimizedWindow:
             actions.append(DockContextAction(title: "Restore Window") { [weak self] in
                 self?.restoreMinimizedWindows(from: tile, modifiers: [])
@@ -1538,6 +1551,51 @@ final class DockController {
             WindowActions.unminimize(windowID: window.windowID, pid: window.pid)
         }
         minimizedWindows.scheduleRefresh()
+    }
+
+    // MARK: From the macOS Dock
+
+    /// Show Handoff items (Settings ▸ Permissions): polls the macOS Dock only while
+    /// it's on. Each change rebuilds the tiles.
+    private func configureHandoffMonitoring() {
+        guard preferences.showHandoffItems else {
+            handoffMonitor.stop()
+            return
+        }
+        guard !handoffMonitor.isRunning else { return }
+        handoffMonitor.onChange = { [weak self] in self?.rebuildModel() }
+        handoffMonitor.start()
+    }
+
+    /// Clicks the macOS Dock's Handoff item, which hands the activity over.
+    private func continueHandoff(_ tile: DockTile) {
+        let title = tile.displayName
+        DispatchQueue.global(qos: .userInitiated).async {
+            if !SystemDockReader.pressHandoffItem(titled: title) {
+                NSLog("Jetty: the macOS Dock no longer offers Handoff for \(title)")
+            }
+        }
+    }
+
+    /// The app's own Dock menu items, read from the macOS Dock, each section followed
+    /// by a separator. Empty unless Settings ▸ Permissions allows it. Reading shows the
+    /// Dock's menu for a moment, so only the right-click menu asks.
+    private func dockMenuActions(for app: NSRunningApplication) -> [DockContextAction] {
+        guard preferences.showDockMenuItems else { return [] }
+        var actions: [DockContextAction] = []
+        for section in SystemDockReader.dockMenuSections(for: app) {
+            for item in section {
+                let choose: (() -> Void)? = item.isEnabled ? {
+                    DispatchQueue.global(qos: .userInitiated).async {
+                        SystemDockReader.pressDockMenuItem(item, for: app)
+                    }
+                } : nil
+                actions.append(DockContextAction(title: item.title, id: "dockmenu-\(item.title)-\(item.occurrence)",
+                                                 action: choose))
+            }
+            actions.append(.separator)
+        }
+        return actions
     }
 
     // MARK: Game Mode

@@ -402,8 +402,9 @@ Placement and appearance stay out of the file; appearance has its own presets (�
 | Hover a tile | Running app → window peek (names, or live thumbnails); folder → contents stack; optional name label | (thumbnails: Screen Recording) |
 | Click the Jetty Menu tile / hotkey | Open the Start-menu launcher | (none; power cmds: Automation) |
 
-An app's own custom Dock menu cannot be read cross-process, so Jetty synthesizes only
-the lifecycle and pinning actions it can target reliably.
+No public API reads an app's own Dock menu, so Jetty synthesizes the lifecycle and
+pinning actions it can target reliably. With the opt-in Dock reader (§8.3), the
+right-click menu also repeats the app's own items.
 
 - **Running apps that aren't pinned** pass through the pure `RunningAppsFilter`
   (General ▸ order opened or by name; an exclude list fed by Settings and the
@@ -510,13 +511,17 @@ permission is missing.
   ⌥-click restores all of that app's windows and ⌘⌥-click restores every one. Jetty
   doesn't intercept ⌘M: macOS still animates the window toward the hidden Dock, and the
   tile appears when the minimize finishes.
-- **Handoff and Dock menu items** (Windows): `SystemDockReader` reads the macOS Dock's
-  Accessibility tree, which Apple doesn't document. A Handoff item shows as a tile after
-  the running apps (re-read every 10 s) and opens by pressing the Dock's own item. A
-  running app's context menu gains the items of its Dock menu (such as New Window),
-  read by opening the Dock's menu for that app and closing it again; choosing one
-  presses the same item in a freshly opened Dock menu. When an element or attribute is
-  missing, the reader returns nothing.
+- **Handoff and Dock menu items** (Permissions ▸ From the macOS Dock):
+  `SystemDockReader` reads the macOS Dock's Accessibility tree, which Apple doesn't
+  document. A Handoff item (any Dock tile whose subrole mentions Handoff) shows as a
+  tile before the minimized windows and a trailing Trash, re-read every 5 s by
+  `HandoffItemsMonitor`, and opens by pressing the Dock's own item. A running app's
+  right-click menu starts with the items of its Dock menu (such as New Window), read by
+  opening the Dock's menu for that app and closing it again; the pure `DockMenuImport`
+  leaves out the Dock's own last section and submenus, and choosing an item presses
+  the same title and occurrence in a freshly opened Dock menu. VoiceOver's action list
+  never reads it (`DockContextAction.Purpose`), because opening the menu shows it on
+  screen. When an element or attribute is missing, the reader returns nothing.
 
 ---
 
@@ -634,7 +639,10 @@ Jetty/
 │   │   └── TrashMonitor.swift       # DispatchSource watch → live empty/full Trash tile
 │   ├── SystemDock/
 │   │   ├── SystemDockController.swift # hide (or show for Reserve space)/re-assert/restore the real Dock
-│   │   └── ReservedSpaceBand.swift   # Reserve space: the panel covering the macOS Dock's strip
+│   │   ├── ReservedSpaceBand.swift   # Reserve space: the panel covering the macOS Dock's strip
+│   │   ├── SystemDockReader.swift    # opt-in: Handoff and Dock menu items from the Dock's AX tree
+│   │   ├── HandoffItemsMonitor.swift # polls the reader for Handoff items every 5 s
+│   │   └── DockMenuImport.swift      # pure: which Dock menu items to repeat
 │   ├── Dock/
 │   │   ├── DockController.swift      # the brain: merges items, drives panels + reveal/hide
 │   │   ├── DockPanelController.swift # one auto-hiding NSPanel per display (+ drag-reveal edge window)

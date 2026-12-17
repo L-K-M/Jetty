@@ -59,6 +59,8 @@ final class Preferences: ObservableObject {
         static let showDividerLines = true
         static let windowPreviewMode = WindowPreviewMode.names
         static let showMinimizedWindows = false
+        static let showHandoffItems = false
+        static let showDockMenuItems = false
         // Position
         static let edge = DockEdge.bottom
         static let alignment = DockAlignment.center
@@ -144,6 +146,8 @@ final class Preferences: ObservableObject {
         static let showDividerLines = "showDividerLines"
         static let windowPreviewMode = "windowPreviewMode"
         static let showMinimizedWindows = "showMinimizedWindows"
+        static let showHandoffItems = "showHandoffItems"
+        static let showDockMenuItems = "showDockMenuItems"
         static let edge = "edge"
         static let alignment = "alignment"
         static let offset = "offset"
@@ -225,6 +229,12 @@ final class Preferences: ObservableObject {
     /// Shows each minimized window as a tile at the end of the dock (needs
     /// Accessibility; thumbnails need Screen Recording).
     @Published var showMinimizedWindows: Bool { didSet { defaults.set(showMinimizedWindows, forKey: Key.showMinimizedWindows) } }
+    /// Shows the macOS Dock's Handoff item (an app in use on a nearby iPhone, iPad or
+    /// Mac) as a tile. Read from the macOS Dock, so it needs Accessibility.
+    @Published var showHandoffItems: Bool { didSet { defaults.set(showHandoffItems, forKey: Key.showHandoffItems) } }
+    /// Adds a running app's own Dock menu items (Safari's New Window, Music's playback
+    /// controls) to its tile's menu. Read from the macOS Dock, so it needs Accessibility.
+    @Published var showDockMenuItems: Bool { didSet { defaults.set(showDockMenuItems, forKey: Key.showDockMenuItems) } }
 
     // MARK: Position
 
@@ -367,6 +377,8 @@ final class Preferences: ObservableObject {
         showDividerLines = bool(Key.showDividerLines, d.showDividerLines)
         windowPreviewMode = WindowPreviewMode(rawValue: string(Key.windowPreviewMode, d.windowPreviewMode.rawValue)) ?? d.windowPreviewMode
         showMinimizedWindows = bool(Key.showMinimizedWindows, d.showMinimizedWindows)
+        showHandoffItems = bool(Key.showHandoffItems, d.showHandoffItems)
+        showDockMenuItems = bool(Key.showDockMenuItems, d.showDockMenuItems)
 
         edge = DockEdge(rawValue: string(Key.edge, d.edge.rawValue)) ?? d.edge
         alignment = DockAlignment(rawValue: string(Key.alignment, d.alignment.rawValue)) ?? d.alignment

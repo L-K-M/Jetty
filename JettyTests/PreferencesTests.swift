@@ -259,6 +259,18 @@ final class PreferencesTests: XCTestCase {
         XCTAssertTrue(Preferences(defaults: defaults).showMinimizedWindows)
     }
 
+    func testMacOSDockItemsAreOffByDefaultAndPersist() {
+        let defaults = freshDefaults()
+        let a = Preferences(defaults: defaults)
+        XCTAssertFalse(a.showHandoffItems)
+        XCTAssertFalse(a.showDockMenuItems)
+        a.showHandoffItems = true
+        a.showDockMenuItems = true
+        let b = Preferences(defaults: defaults)
+        XCTAssertTrue(b.showHandoffItems)
+        XCTAssertTrue(b.showDockMenuItems)
+    }
+
     func testReserveSpaceIsOffByDefaultAndPersists() {
         let defaults = freshDefaults()
         let a = Preferences(defaults: defaults)

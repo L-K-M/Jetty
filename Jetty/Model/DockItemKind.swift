@@ -38,6 +38,8 @@ enum DockItemKind: String, Codable {
     // Runtime only: tiles Jetty Prime adds by itself. No dock document stores these.
     /// A minimized window (Settings ▸ Permissions ▸ Minimized windows).
     case minimizedWindow
+    /// The macOS Dock's Handoff item (Settings ▸ Permissions ▸ From the macOS Dock).
+    case handoff
 }
 
 extension DockItemKind {
@@ -76,6 +78,12 @@ extension DockItemKind {
 
     var isLayoutOnly: Bool {
         self == .separator || isSpacer
+    }
+
+    /// Tiles Jetty Prime adds by itself from live state. No dock document or layout
+    /// file stores one: `DockItem` refuses to decode them.
+    var isRuntimeOnly: Bool {
+        self == .minimizedWindow || self == .handoff
     }
 
     /// Built-in live widgets render with their own SwiftUI view (no file icon).

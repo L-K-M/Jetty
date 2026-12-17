@@ -36,7 +36,7 @@ struct DockTileView: View {
     var onDropURLs: ([URL]) -> Void
     /// A file drag entered or left the tile (whether or not it takes the drop).
     var onDropTargetChanged: (Bool) -> Void = { _ in }
-    var contextActions: () -> [DockContextAction]
+    var contextActions: (DockContextAction.Purpose) -> [DockContextAction]
     var onContextMenuPresentationChanged: (Bool) -> Void
 
     @State private var isDropTargeted = false
@@ -70,7 +70,7 @@ struct DockTileView: View {
                 DockContextMenuSource(
                     edge: edge,
                     dockThickness: baseSize + 2 * DockView.padding,
-                    actions: contextActions,
+                    actions: { contextActions(.menu) },
                     onPresentationChanged: onContextMenuPresentationChanged,
                     onPrimaryPressChanged: { pressed in
                         isPrimaryPressed = isActionable && pressed
@@ -82,7 +82,7 @@ struct DockTileView: View {
             .accessibilityValue(accessibilityValue)
             .accessibilityAddTraits(tile.kind.isLayoutOnly ? [] : .isButton)
             .accessibilityActions {
-                ForEach(contextActions().filter { !$0.isSeparator }) { action in
+                ForEach(contextActions(.accessibility).filter { !$0.isSeparator }) { action in
                     Button(role: action.isDestructive ? .destructive : nil) {
                         action.action?()
                     } label: {
@@ -159,6 +159,7 @@ struct DockTileView: View {
         case .jettyMenu: return "Jetty Menu"
         case .trash: return "Trash"
         case .minimizedWindow: return "Minimized window: \(tile.displayName)"
+        case .handoff: return "Handoff: \(tile.displayName)"
         default: return tile.displayName.isEmpty ? "Dock item" : tile.displayName
         }
     }
@@ -283,6 +284,8 @@ struct DockTileView: View {
                 .foregroundStyle(preferences.glyphColor)
         case .minimizedWindow:
             minimizedWindowImage
+        case .handoff:
+            handoffImage
         default:
             iconImage
         }
@@ -314,6 +317,19 @@ struct DockTileView: View {
         }
     }
 
+    /// A Handoff offer, as in the macOS Dock: the app with a device badge.
+    private var handoffImage: some View {
+        let badge = baseSize * 0.42
+        return iconImage
+            .overlay(alignment: .topTrailing) {
+                Image(systemName: "iphone")
+                    .resizable().scaledToFit()
+                    .frame(width: badge * 0.6, height: badge * 0.6)
+                    .padding(3)
+                    .background(Circle().fill(.regularMaterial))
+            }
+    }
+
     @ViewBuilder
     private var iconImage: some View {
         if let icon = tile.icon {
@@ -331,6 +347,7 @@ struct DockTileView: View {
         case .url: return "globe"
         case .file: return "doc.fill"
         case .shortcut: return "bolt.fill"
+        case .handoff: return "laptopcomputer.and.iphone"
         default: return "app.dashed"
         }
     }

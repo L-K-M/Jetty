@@ -130,8 +130,10 @@ Mirrors `PLAN.md §11`:
   and `GameModeMonitor` over the pure `GameModeHeuristic` (Hide during Game Mode).
 - `SystemDock/` — `SystemDockController` (hide, or show for Reserve space, then
   re-assert and restore the real Dock; Foundation-only, so it's tested on Linux with
-  scratch defaults) and `ReservedSpaceBand` (the panel that covers the macOS Dock's
-  strip).
+  scratch defaults), `ReservedSpaceBand` (the panel that covers the macOS Dock's
+  strip), and the opt-in `SystemDockReader` (Handoff and Dock menu items from the
+  Dock's Accessibility tree) with `HandoffItemsMonitor` and the pure
+  `DockMenuImport`; the portable `HandoffItemInfo` lives in `Apps/`.
 - `Dock/` — `DockController` (the brain), `DockPanelController` (per-display
   auto-hiding panel), the pure `DockTileMerge` (tile/slot merge) plus `DockModel`
   (the observable wrapper that adds cached icon resolution), the `DockTile`/
@@ -279,7 +281,7 @@ feature: two tiles pointing at one app are allowed to differ.
   `FolderStack`, `SystemStats`/`WeatherService`, `NowPlayingService.parse`,
   `HotkeyBinding`, the click slots and `AppClickAction` plans, `ShortcutsCLI`
   parsing, `TrashDrop` plans, `SpringLoading` settings, `RunningAppsFilter`,
-  minimized-window placement in `DockTileMerge`,
+  minimized-window and Handoff placement in `DockTileMerge`, `DockMenuImport`,
   `LayoutFile` home-folder moves, `GameModeHeuristic`, `ReservedSpace` geometry,
   `SystemDockController` capture and restore (scratch defaults, counted restarts),
   Codable +

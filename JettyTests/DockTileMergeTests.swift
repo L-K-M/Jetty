@@ -45,6 +45,28 @@ final class DockTileMergeTests: XCTestCase {
         XCTAssertEqual(tiles.map(\.id), ["window:7"])
     }
 
+    func testHandoffComesBeforeMinimizedWindowsAndATrailingTrash() {
+        let pinned = [finderItem(), DockItem(kind: .trash, displayName: "Trash")]
+        let handoff = HandoffItemInfo(title: "Safari", bundleIdentifier: "com.apple.Safari")
+        let slots = DockTileMerge.makeSlots(pinned: pinned, running: [], showRunningApps: false,
+                                            minimizedWindows: [window(7)], handoffItems: [handoff],
+                                            isTrashURL: { _ in false })
+        XCTAssertEqual(slots.map { $0.tiles.first?.kind }, [.application, .handoff, .minimizedWindow, .trash])
+        let tile = slots[1].tiles[0]
+        XCTAssertEqual(tile.id, "handoff:com.apple.Safari:Safari")
+        XCTAssertEqual(tile.displayName, "Safari")
+        XCTAssertEqual(tile.bundleIdentifier, "com.apple.Safari")
+        XCTAssertNil(tile.itemID)
+        XCTAssertFalse(slots[1].isReorderable)
+    }
+
+    func testARepeatedHandoffItemShowsOnce() {
+        let handoff = HandoffItemInfo(title: "Notes", bundleIdentifier: nil)
+        let tiles = DockTileMerge.makeTiles(pinned: [], running: [], showRunningApps: true,
+                                            handoffItems: [handoff, handoff], isTrashURL: { _ in false })
+        XCTAssertEqual(tiles.map(\.id), ["handoff::Notes"])
+    }
+
     func testRunningAppMergesIntoPinnedTile() {
         let pinned = [finderItem()]
         let running = [RunningAppInfo(bundleIdentifier: "com.apple.finder", name: "Finder", isActive: true, pid: 1)]

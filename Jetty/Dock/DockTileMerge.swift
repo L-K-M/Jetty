@@ -29,6 +29,7 @@ enum DockTileMerge {
     static func makeSlots(pinned: [DockItem], running: [RunningAppInfo], showRunningApps: Bool,
                           runningFilter: RunningAppsFilter = RunningAppsFilter(),
                           minimizedWindows: [MinimizedWindowInfo] = [],
+                          handoffItems: [HandoffItemInfo] = [],
                           isTrashURL: (URL) -> Bool = TrashLocations.isTrashURL) -> [DockSlot] {
         let runningByBundle: [String: RunningAppInfo] = Dictionary(
             running.compactMap { info in info.bundleIdentifier.map { ($0, info) } },
@@ -149,9 +150,19 @@ enum DockTileMerge {
             slots.append(DockSlot(id: "running", itemID: nil, tiles: runningOnly, isRunningGroup: true))
         }
 
-        // Minimized windows come last, before a Trash that ends the dock, as in the
-        // macOS Dock. One slot each, never reorderable (no backing item).
-        var windowSlots: [DockSlot] = []
+        // Tiles Jetty Prime adds by itself come last, before a Trash that ends the
+        // dock: the Handoff item, then minimized windows (where the macOS Dock puts
+        // those). One slot each, never reorderable (no backing item).
+        var extraSlots: [DockSlot] = []
+        for item in handoffItems {
+            let id = "handoff:\(item.bundleIdentifier ?? ""):\(item.title)"
+            guard seenTileIDs.insert(id).inserted else { continue }
+            let tile = DockTile(id: id, kind: .handoff, displayName: item.title,
+                                bundleIdentifier: item.bundleIdentifier, url: nil, itemID: nil,
+                                isRunning: false, isActive: false, pid: nil,
+                                customIconPath: nil, folderDisplay: nil)
+            extraSlots.append(DockSlot(id: id, itemID: nil, tiles: [tile], isRunningGroup: false))
+        }
         for window in minimizedWindows {
             let id = "window:\(window.windowID)"
             guard seenTileIDs.insert(id).inserted else { continue }
@@ -160,13 +171,13 @@ enum DockTileMerge {
                                 bundleIdentifier: window.bundleIdentifier, url: nil, itemID: nil,
                                 isRunning: false, isActive: false, pid: window.pid,
                                 customIconPath: nil, folderDisplay: nil, windowID: window.windowID)
-            windowSlots.append(DockSlot(id: id, itemID: nil, tiles: [tile], isRunningGroup: false))
+            extraSlots.append(DockSlot(id: id, itemID: nil, tiles: [tile], isRunningGroup: false))
         }
-        if !windowSlots.isEmpty {
+        if !extraSlots.isEmpty {
             let trailingTrash = slots.reversed().prefix { slot in
                 !slot.tiles.isEmpty && slot.tiles.allSatisfy { $0.kind == .trash }
             }.count
-            slots.insert(contentsOf: windowSlots, at: slots.count - trailingTrash)
+            slots.insert(contentsOf: extraSlots, at: slots.count - trailingTrash)
         }
         return slots
     }
@@ -175,9 +186,10 @@ enum DockTileMerge {
     static func makeTiles(pinned: [DockItem], running: [RunningAppInfo], showRunningApps: Bool,
                          runningFilter: RunningAppsFilter = RunningAppsFilter(),
                          minimizedWindows: [MinimizedWindowInfo] = [],
+                         handoffItems: [HandoffItemInfo] = [],
                          isTrashURL: (URL) -> Bool = TrashLocations.isTrashURL) -> [DockTile] {
         makeSlots(pinned: pinned, running: running, showRunningApps: showRunningApps,
                   runningFilter: runningFilter, minimizedWindows: minimizedWindows,
-                  isTrashURL: isTrashURL).flatMap { $0.tiles }
+                  handoffItems: handoffItems, isTrashURL: isTrashURL).flatMap { $0.tiles }
     }
 }

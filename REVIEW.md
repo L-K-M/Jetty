@@ -636,6 +636,18 @@ pairwise matrix unless a full cross-product is required for a release blocker.
   imported folder in Finder keeps its tile working (fresh bookmark); a theme or
   `dock.json` is refused as not a layout; Cancel changes nothing; a layout edited to
   hold an unknown item kind says how many items are left out.
+- Handoff: with Accessibility and Handoff on in System Settings, using Safari on an
+  iPhone near the Mac shows a Safari tile with a device badge before minimized windows
+  within about 5 s; clicking it opens the page on the Mac; it goes when the phone
+  stops offering it. If no tile appears, check the Handoff tile's subrole in
+  Accessibility Inspector (the reader matches subroles that mention Handoff).
+- Dock menu items: with Accessibility, right-clicking running Safari, Music and
+  Terminal shows their own Dock menu items first, then a separator and Jetty
+  Prime's items; the macOS Dock's menu flashes at most briefly and closes again,
+  also while the macOS Dock is hidden and with Reserve space on; choosing an item
+  does what it does in the macOS Dock; a disabled item shows dimmed; VoiceOver's
+  action list for a tile never opens the Dock's menu. Without Accessibility, no
+  extra items and no prompt.
 - Minimized windows: with Accessibility, ⌘M, the yellow button and Window ▸ Minimize
   each add a tile before a trailing Trash within a moment, with the window's picture
   when Screen Recording is granted and the app's icon with a window badge otherwise;

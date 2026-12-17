@@ -636,6 +636,16 @@ pairwise matrix unless a full cross-product is required for a release blocker.
   imported folder in Finder keeps its tile working (fresh bookmark); a theme or
   `dock.json` is refused as not a layout; Cancel changes nothing; a layout edited to
   hold an unknown item kind says how many items are left out.
+- Reserve space (dock at the bottom, left and right of the main display): the macOS
+  Dock comes back once at Jetty Prime's edge and icon size, maximized and zoomed
+  windows stop at the dock, the dock stays shown in the strip with the band covering
+  the rest, a click on the band does nothing, and the macOS Dock can't be reached.
+  Dragging the icon-size slider restarts the Dock once, after you let go. A dock at
+  the top hides the macOS Dock as before. Pushing the pointer to the bottom of
+  another display (separate Spaces) moves the macOS Dock there, and the band
+  follows. Full-screen apps show no band. Off, Restore System Dock and Quit bring
+  back your own Dock position, size, magnification and auto-hide; so does a relaunch
+  with it off after a crash.
 - Hide during Game Mode: a game from the App Store (or any app whose category is a
   game) in full screen hides every dock, also with auto-hide off, and the edge
   doesn't reveal it; the toggle hotkey still does. Leaving full screen, switching to

@@ -148,7 +148,7 @@ final class DockPanelController {
 
     func showInitial() {
         recomputeFrames()
-        isRevealed = !preferences.autoHide && !isHeldHidden && !isGameHeld
+        isRevealed = !hidesAutomatically && !isHeldHidden && !isGameHeld
         applyRevealState(animated: false)
         updateDragSensor()
         panel.orderFrontRegardless()
@@ -186,7 +186,7 @@ final class DockPanelController {
 
     func hide(animated: Bool = true) {
         revealWork?.cancel(); revealWork = nil
-        guard isRevealed, preferences.autoHide else { return }
+        guard isRevealed, hidesAutomatically else { return }
         hideIgnoringAutoHide(animated: animated)
     }
 
@@ -223,6 +223,30 @@ final class DockPanelController {
     /// explicit toggle, which ends that, reveals the dock. Hides it when set.
     var isHeldHidden = false {
         didSet { if isHeldHidden && !oldValue { hideForToggle() } }
+    }
+
+    /// Set while this dock covers the macOS Dock's strip (Reserve space): the area it
+    /// is laid out in, which is the visible frame grown back over the strip, so the
+    /// dock sits in the strip and not above it. The dock then stays shown.
+    var reservedLayoutFrame: CGRect? {
+        didSet {
+            guard reservedLayoutFrame != oldValue else { return }
+            layoutForCurrentState()
+            revealIfAlwaysShown(animated: false)
+        }
+    }
+
+    /// Whether the dock hides on its own: auto-hide is on and the dock isn't covering
+    /// the macOS Dock's strip.
+    private var hidesAutomatically: Bool {
+        preferences.autoHide && reservedLayoutFrame == nil
+    }
+
+    /// Reveals a dock that's meant to stay shown (auto-hide off, or Reserve space),
+    /// unless Hide All Docks or Game Mode holds it hidden.
+    func revealIfAlwaysShown(animated: Bool = true) {
+        guard !hidesAutomatically, !isHeldHidden, !isGameHeld else { return }
+        reveal(animated: animated)
     }
 
     /// Set while a game runs full screen and Hide during Game Mode is on. Hides the
@@ -263,7 +287,7 @@ final class DockPanelController {
             hideWork = nil
             return
         }
-        guard preferences.autoHide, preferences.revealTrigger.allowsEdgeHover else { return }
+        guard hidesAutomatically, preferences.revealTrigger.allowsEdgeHover else { return }
         if suppressEdgeReveal {
             // Stay hidden while the pointer lingers in the reveal zone or over the
             // (hidden) dock frame; re-arm edge reveal once it has clearly left.
@@ -517,7 +541,7 @@ final class DockPanelController {
         // Jetty over a visible system Dock. The separate drag/reveal sensor still owns
         // hard-edge discovery without changing the dock's visible placement.
         revealedFrameValue = DockLayout.revealedFrame(
-            anchor: anchor, contentSize: content, in: screen.visibleFrame)
+            anchor: anchor, contentSize: content, in: reservedLayoutFrame ?? screen.visibleFrame)
     }
 
     private func revealedFrame() -> CGRect { revealedFrameValue }
@@ -597,7 +621,7 @@ final class DockPanelController {
     /// reveal and drop onto the dock while it's auto-hidden. Only present when auto-hide
     /// and edge-hover are both on; otherwise the visible dock handles drops directly.
     private func updateDragSensor() {
-        guard preferences.autoHide, preferences.revealTrigger.allowsEdgeHover else {
+        guard hidesAutomatically, preferences.revealTrigger.allowsEdgeHover else {
             sensorPanel?.orderOut(nil); sensorPanel = nil
             return
         }

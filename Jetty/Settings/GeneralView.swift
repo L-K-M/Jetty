@@ -23,6 +23,10 @@ struct GeneralView: View {
                 Toggle("Hide the macOS Dock while Jetty Prime runs", isOn: $preferences.manageSystemDock)
                 Text("Jetty Prime can't remove Apple's Dock (no app can), so it hides it with auto-hide and a long reveal delay. Mission Control and minimize keep working. Use Restore if anything looks off.")
                     .font(.caption).foregroundStyle(.secondary)
+                Toggle("Reserve space for the dock", isOn: $preferences.reserveSpace)
+                    .disabled(!preferences.manageSystemDock)
+                Text("Windows then stay clear of the dock on your main display, as they do of the macOS Dock, and the dock stays shown. macOS doesn't let apps reserve space, so Jetty Prime shows the macOS Dock on the same edge, sized like your icons, and covers it. This works with the dock at the bottom, left or right, not at the top. Restore puts back your Dock's own position and size.")
+                    .font(.caption).foregroundStyle(.secondary)
                 Button("Restore System Dock") {
                     // Clear the management preference *first* (matching the menu-bar item) —
                     // restoring while `manageSystemDock` stays true left `isManaging == false`,

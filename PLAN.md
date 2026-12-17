@@ -623,7 +623,8 @@ Jetty/
 │   │   └── BookmarkResolver.swift   # bookmark ⇄ URL, staleness, broken-item handling
 │   ├── Screens/
 │   │   ├── DisplayRegistry.swift    # NSScreen ⇄ CGDisplay UUID, change notifications
-│   │   └── DockLayout.swift         # pure anchor → frame math (revealed/hidden) — unit-tested
+│   │   ├── DockLayout.swift         # pure anchor → frame math (revealed/hidden) — unit-tested
+│   │   └── ReservedSpace.swift      # pure Reserve space geometry: Dock display, strip, layout area
 │   ├── Apps/
 │   │   ├── RunningAppsModel.swift   # NSWorkspace running apps + launch/quit/activate observers
 │   │   ├── AppLauncher.swift        # NSWorkspace open/activate/openWith/hide/terminate/forceTerminate
@@ -632,7 +633,8 @@ Jetty/
 │   │   ├── GameModeMonitor.swift    # rechecks it on activation, Space changes and a 2 s poll
 │   │   └── TrashMonitor.swift       # DispatchSource watch → live empty/full Trash tile
 │   ├── SystemDock/
-│   │   └── SystemDockController.swift # hide/re-assert/restore the real Dock (defaults + killall)
+│   │   ├── SystemDockController.swift # hide (or show for Reserve space)/re-assert/restore the real Dock
+│   │   └── ReservedSpaceBand.swift   # Reserve space: the panel covering the macOS Dock's strip
 │   ├── Dock/
 │   │   ├── DockController.swift      # the brain: merges items, drives panels + reveal/hide
 │   │   ├── DockPanelController.swift # one auto-hiding NSPanel per display (+ drag-reveal edge window)

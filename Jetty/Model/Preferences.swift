@@ -75,6 +75,7 @@ final class Preferences: ObservableObject {
         static let runningAppsOrder = RunningAppsOrder.launched
         static let excludedRunningApps: [String] = []
         static let manageSystemDock = true
+        static let reserveSpace = false
         static let showDockIcon = false
         static let animationMs = 140.0
         // Clicks. Plain, ⇧ and ⌘ keep Jetty's original behaviour; ⌥ and ⌥⌘
@@ -156,6 +157,7 @@ final class Preferences: ObservableObject {
         static let runningAppsOrder = "runningAppsOrder"
         static let excludedRunningApps = "excludedRunningApps"
         static let manageSystemDock = "manageSystemDock"
+        static let reserveSpace = "reserveSpace"
         static let showDockIcon = "showDockIcon"
         static let animationMs = "animationMs"
         static let appClickAction = "appClickAction"
@@ -246,6 +248,9 @@ final class Preferences: ObservableObject {
     /// Bundle ids of apps that never get a tile just for running (a pinned one still shows).
     @Published var excludedRunningApps: [String] { didSet { defaults.set(excludedRunningApps, forKey: Key.excludedRunningApps) } }
     @Published var manageSystemDock: Bool { didSet { defaults.set(manageSystemDock, forKey: Key.manageSystemDock) } }
+    /// Keeps windows clear of the dock on the main display by showing the macOS Dock
+    /// under it on the same edge (see `ReservedSpace`). Needs `manageSystemDock`.
+    @Published var reserveSpace: Bool { didSet { defaults.set(reserveSpace, forKey: Key.reserveSpace) } }
     /// Gives Jetty Prime a Dock icon, a place in the app switcher and a menu bar while
     /// it's active (the `.regular` activation policy). Off, it stays a menu-bar app.
     @Published var showDockIcon: Bool { didSet { defaults.set(showDockIcon, forKey: Key.showDockIcon) } }
@@ -373,6 +378,7 @@ final class Preferences: ObservableObject {
         runningAppsOrder = RunningAppsOrder(rawValue: string(Key.runningAppsOrder, d.runningAppsOrder.rawValue)) ?? d.runningAppsOrder
         excludedRunningApps = defaults.stringArray(forKey: Key.excludedRunningApps) ?? d.excludedRunningApps
         manageSystemDock = bool(Key.manageSystemDock, d.manageSystemDock)
+        reserveSpace = bool(Key.reserveSpace, d.reserveSpace)
         showDockIcon = bool(Key.showDockIcon, d.showDockIcon)
         animationMs = Self.clamp(double(Key.animationMs, d.animationMs), 0, 600)
 

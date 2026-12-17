@@ -38,6 +38,13 @@
 - Hold Shift while moving the pointer to the edge to keep the dock hidden, for
   example while selecting text near the edge. Turn this off in Settings ▸
   General.
+- Reserve space for the dock (Settings ▸ General ▸ System Dock), so windows
+  stay clear of it as they do of the macOS Dock. macOS doesn't let apps reserve
+  space, so Jetty Prime shows the macOS Dock on the same edge as the dock on
+  your main display, sized like your icons, and covers it. It works with the
+  dock at the bottom, left or right, and that dock then stays shown. Turning it
+  off, Restore System Dock and quitting put back your Dock's own position,
+  size and magnification.
 - Hide the dock during Game Mode (Settings ▸ General ▸ Behavior). macOS
   doesn't tell apps when Game Mode is on, so Jetty Prime hides the dock while
   a game fills a display, which is when macOS turns Game Mode on, and shows

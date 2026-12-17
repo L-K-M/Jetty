@@ -117,9 +117,10 @@ Mirrors `PLAN.md §11`:
 - `Store/` — `DockStore` (JSON load/save, atomic/debounced, `.bak`), `BookmarkResolver`
   (bookmarks are Darwin-only; it falls back to the stored absolute path elsewhere),
   and the pure `LayoutFile` (the items export/import format).
-- `Screens/` — `DisplayRegistry` (UUID mapping), the pure `DockLayout` math, and
-  `LayerShellPlacement` (that math expressed as Wayland layer-shell anchors/margins;
-  unused on macOS, see `docs/linux-port-plan.md` §JP-03).
+- `Screens/` — `DisplayRegistry` (UUID mapping), the pure `DockLayout` math, the
+  pure `ReservedSpace` geometry (which display shows the macOS Dock, its strip, the
+  dock's layout area), and `LayerShellPlacement` (that math expressed as Wayland
+  layer-shell anchors/margins; unused on macOS, see `docs/linux-port-plan.md` §JP-03).
 - `Apps/` — `RunningAppsModel` (NSWorkspace running apps) over the portable
   `RunningAppInfo` value type, `TrashLocations` (Finder's Trash on Darwin, the XDG
   trash elsewhere), `AppLauncher`, `ShortcutsCLI` (lists and runs shortcuts through
@@ -127,7 +128,10 @@ Mirrors `PLAN.md §11`:
   `TrashDrop` (what a Trash drop trashes or ejects) with `VolumeEjector` (macOS), and
   `TrashMonitor` (DispatchSource watch so the Trash tile reflects empty/full live),
   and `GameModeMonitor` over the pure `GameModeHeuristic` (Hide during Game Mode).
-- `SystemDock/` — `SystemDockController` (hide/re-assert/restore the real Dock).
+- `SystemDock/` — `SystemDockController` (hide, or show for Reserve space, then
+  re-assert and restore the real Dock; Foundation-only, so it's tested on Linux with
+  scratch defaults) and `ReservedSpaceBand` (the panel that covers the macOS Dock's
+  strip).
 - `Dock/` — `DockController` (the brain), `DockPanelController` (per-display
   auto-hiding panel), the pure `DockTileMerge` (tile/slot merge) plus `DockModel`
   (the observable wrapper that adds cached icon resolution), the `DockTile`/
@@ -271,7 +275,9 @@ feature: two tiles pointing at one app are allowed to differ.
   `FolderStack`, `SystemStats`/`WeatherService`, `NowPlayingService.parse`,
   `HotkeyBinding`, the click slots and `AppClickAction` plans, `ShortcutsCLI`
   parsing, `TrashDrop` plans, `SpringLoading` settings, `RunningAppsFilter`,
-  `LayoutFile` home-folder moves, `GameModeHeuristic`, Codable +
+  `LayoutFile` home-folder moves, `GameModeHeuristic`, `ReservedSpace` geometry,
+  `SystemDockController` capture and restore (scratch defaults, counted restarts),
+  Codable +
   forward-compat, `Preferences` clamping and the
   `AppearancePreset` round-trip. The shared packages test their own code.
 - `AppDelegate.applicationDidFinishLaunching` is guarded by `isRunningTests`, so the

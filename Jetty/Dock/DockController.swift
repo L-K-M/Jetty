@@ -23,6 +23,11 @@ final class DockController {
     private let trashMonitor = TrashMonitor()
     private let responsivenessMonitor = AppResponsivenessMonitor()
     private let gameModeMonitor = GameModeMonitor()
+    private let reservedSpaceBand = ReservedSpaceBand()
+    /// Rechecks Reserve space while it's on (see `updateReservation`).
+    private var reservationTimer: Timer?
+    /// The pending, debounced switch of the macOS Dock's mode.
+    private var systemDockModeWork: DispatchWorkItem?
     private var panels: [String: DockPanelController] = [:]
     private var cancellables = Set<AnyCancellable>()
 
@@ -87,8 +92,7 @@ final class DockController {
         ensureRunningSentinel()
         wireModelCallbacks()
         applyDockIconPreference()
-
-        if preferences.manageSystemDock { systemDock.hideSystemDock() }
+        applySystemDockPreference(immediately: true)
 
         configureTrashMonitoring()
         configureResponsivenessMonitoring()
@@ -135,7 +139,10 @@ final class DockController {
         cancellables.removeAll()
         registry.onChange = nil
         trashMonitor.onChange = nil
-        // Leave the system Dock as the user expects: restore it on quit if we hid it.
+        systemDockModeWork?.cancel(); systemDockModeWork = nil
+        endReservation()
+        // Leave the system Dock as the user expects: restore it on quit if we hid it
+        // (or showed it for Reserve space).
         if systemDock.isManaging { systemDock.restoreSystemDock() }
     }
 
@@ -224,12 +231,8 @@ final class DockController {
         applyDockIconPreference()
         configureGameModeMonitoring()
 
-        // The system-Dock management toggle (cheap, always checked).
-        if preferences.manageSystemDock {
-            if !systemDock.isManaging { systemDock.hideSystemDock() }
-        } else if systemDock.isManaging {
-            systemDock.restoreSystemDock()
-        }
+        // The system-Dock management toggle and Reserve space (cheap, always checked).
+        applySystemDockPreference()
 
         // Only do the expensive work the change actually requires (BUG-7). Each tile
         // already observes `preferences` directly, so pure-appearance edits repaint
@@ -245,14 +248,13 @@ final class DockController {
         }
         if sig.hotkeys != previous.hotkeys { registerHotkeys() }          // shortcut bindings
 
-        // Auto-hide is OFF: make sure every panel is actually revealed. A panel's
+        // A dock meant to stay shown (auto-hide off, or Reserve space): make sure every
+        // such panel is actually revealed. A panel's
         // reveal state is only seeded at creation, so turning auto-hide off while a
         // dock was hidden re-applied the hidden (click-through) transform forever —
         // edge hover is gated on `autoHide`, and nothing else calls `reveal()`.
         // `reveal()` no-ops when already revealed, so this is idempotent.
-        if !preferences.autoHide && !docksHeldHidden {
-            panels.values.forEach { $0.reveal(animated: false) }
-        }
+        panels.values.forEach { $0.revealIfAlwaysShown(animated: false) }
     }
 
     /// The subset of preferences that change the dock's structure, split by the work
@@ -456,6 +458,7 @@ final class DockController {
                 panel.handleMouseMoved(to: NSEvent.mouseLocation)
             }
         }
+        updateReservation()
         updateLiveStats()
     }
 
@@ -1388,8 +1391,8 @@ final class DockController {
         guard held != docksHeldHidden else { return }
         docksHeldHidden = held
         panels.values.forEach { $0.isHeldHidden = held }
-        if !held && !preferences.autoHide {
-            panels.values.forEach { $0.reveal() }
+        if !held {
+            panels.values.forEach { $0.revealIfAlwaysShown() }
         }
     }
 
@@ -1397,6 +1400,89 @@ final class DockController {
     func showAllDocks() {
         setDocksHeldHidden(false)
         panels.values.forEach { $0.reveal() }
+    }
+
+    // MARK: System Dock and Reserve space
+
+    /// Applies Hide the macOS Dock and Reserve space (General): restores the macOS Dock
+    /// when management is off, and otherwise puts it in the wanted mode. A switch to
+    /// Reserve space is debounced, so dragging the icon-size slider doesn't restart the
+    /// macOS Dock at every step.
+    private func applySystemDockPreference(immediately: Bool = false) {
+        systemDockModeWork?.cancel(); systemDockModeWork = nil
+        guard preferences.manageSystemDock else {
+            if systemDock.isManaging { systemDock.restoreSystemDock() }
+            updateReservation()
+            return
+        }
+        let mode = desiredSystemDockMode()
+        guard !systemDock.isManaging || systemDock.mode != mode else {
+            updateReservation()
+            return
+        }
+        guard case .reserving = mode, !immediately else {
+            systemDock.manage(mode)
+            updateReservation()
+            return
+        }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.preferences.manageSystemDock else { return }
+            self.systemDockModeWork = nil
+            self.systemDock.manage(self.desiredSystemDockMode())
+            self.updateReservation()
+        }
+        systemDockModeWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: work)
+    }
+
+    /// Reserve space shows the macOS Dock on the edge of the dock on the main display
+    /// (the one with the menu bar, where the macOS Dock sits by default), sized to the
+    /// icons. Otherwise, and when that dock is at the top, the macOS Dock is hidden.
+    private func desiredSystemDockMode() -> SystemDockMode {
+        guard preferences.reserveSpace, let main = NSScreen.screens.first,
+              let orientation = DockOrientation(edge: effectiveAnchor(forUUID: registry.key(for: main)).edge)
+        else { return .hidden }
+        return .reserving(orientation, tileSize: ReservedSpace.tileSize(forIconSize: preferences.iconSize))
+    }
+
+    /// Lays the dock on the display that shows the macOS Dock out in the Dock's strip,
+    /// keeps it shown and covers the strip with the band, or undoes all three. While
+    /// reserving it rechecks every two seconds, because the macOS Dock takes a moment
+    /// to come back after a restart and can move to another display.
+    private func updateReservation() {
+        guard systemDock.isManaging, case .reserving(let orientation, _) = systemDock.mode else {
+            endReservation()
+            return
+        }
+        let displays = registry.allUUIDs().compactMap { uuid -> ReservedSpace.Display? in
+            guard let screen = registry.screen(forUUID: uuid) else { return nil }
+            return ReservedSpace.Display(id: uuid, frame: screen.frame, visibleFrame: screen.visibleFrame)
+        }
+        let edge = orientation.edge
+        let dockDisplay = ReservedSpace.dockDisplay(among: displays, orientation: orientation)
+        for (uuid, panel) in panels {
+            guard let dockDisplay, dockDisplay.id == uuid, panel.anchor.edge == edge else {
+                panel.reservedLayoutFrame = nil
+                continue
+            }
+            panel.reservedLayoutFrame = ReservedSpace.layoutFrame(of: dockDisplay, edge: edge)
+        }
+        if let dockDisplay {
+            reservedSpaceBand.show(covering: ReservedSpace.strip(of: dockDisplay, edge: edge), edge: edge)
+        } else {
+            reservedSpaceBand.hide()
+        }
+        guard reservationTimer == nil else { return }
+        let timer = Timer(timeInterval: 2, repeats: true) { [weak self] _ in self?.updateReservation() }
+        timer.tolerance = 0.5
+        RunLoop.main.add(timer, forMode: .common)
+        reservationTimer = timer
+    }
+
+    private func endReservation() {
+        reservationTimer?.invalidate(); reservationTimer = nil
+        panels.values.forEach { $0.reservedLayoutFrame = nil }
+        reservedSpaceBand.hide()
     }
 
     // MARK: Game Mode
@@ -1417,8 +1503,8 @@ final class DockController {
     /// still holds it.
     private func setDocksHeldForGame(_ held: Bool) {
         panels.values.forEach { $0.isGameHeld = held }
-        if !held && !preferences.autoHide && !docksHeldHidden {
-            panels.values.forEach { $0.reveal() }
+        if !held {
+            panels.values.forEach { $0.revealIfAlwaysShown() }
         }
     }
 

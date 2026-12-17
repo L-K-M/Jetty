@@ -43,6 +43,8 @@ Zap, and Top Drawer all draw it.
   more than one if you like.
 - **Spring-loaded folders.** Hold a dragged file over a folder tile and the folder opens
   in Finder, following your spring-loading setting.
+- **Or reserves its space.** Turn on Reserve space and windows stay clear of the dock,
+  as they do of the macOS Dock (bottom, left or right edge of your main display).
 - **Stays out of the way.** Hold Shift at the screen edge to keep the dock hidden, or
   choose Hide All Docks in the menu bar to keep it hidden until you want it back.
   Shortcuts actions can hide, show and toggle the docks, and the dock can stay hidden
@@ -67,7 +69,10 @@ by hand with one line in Terminal:
 defaults delete com.apple.dock autohide-delay; defaults delete com.apple.dock autohide-time-modifier; killall Dock
 ```
 
-(Re-launching Jetty Prime and using **Restore System Dock** does the same thing.)
+(Re-launching Jetty Prime and using **Restore System Dock** does the same thing.) If
+**Reserve space** was on, the macOS Dock instead stays shown at Jetty Prime's edge and
+size; re-launching Jetty Prime and using Restore puts back your own position and size,
+or set them again in System Settings ▸ Desktop & Dock.
 
 ## Build & Run
 

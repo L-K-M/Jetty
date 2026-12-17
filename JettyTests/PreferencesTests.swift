@@ -251,6 +251,14 @@ final class PreferencesTests: XCTestCase {
         XCTAssertEqual(b.excludedRunningApps, ["com.apple.Music"])
     }
 
+    func testReserveSpaceIsOffByDefaultAndPersists() {
+        let defaults = freshDefaults()
+        let a = Preferences(defaults: defaults)
+        XCTAssertFalse(a.reserveSpace)
+        a.reserveSpace = true
+        XCTAssertTrue(Preferences(defaults: defaults).reserveSpace)
+    }
+
     func testDockIconIsOffByDefaultAndPersists() {
         let defaults = freshDefaults()
         let a = Preferences(defaults: defaults)

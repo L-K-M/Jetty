@@ -14,7 +14,15 @@ struct DockDocument: Codable, Equatable {
     /// never leaves every screen dockless (see `DockController.targetUUIDs`).
     var disabledDisplayUUIDs: Set<String>
 
-    static let currentVersion = 1
+    /// The newest version this build reads and writes. Version 2 added shortcut and
+    /// spacer items (`DockItemKind.minimumDocumentVersion`).
+    static let currentVersion = 2
+
+    /// The version to stamp when saving: the lowest that holds every item, so a dock
+    /// without the newer kinds stays editable in older builds.
+    var versionNeeded: Int {
+        items.map(\.kind.minimumDocumentVersion).max() ?? 1
+    }
 
     init(version: Int = DockDocument.currentVersion,
          items: [DockItem] = [],

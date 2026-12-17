@@ -61,6 +61,16 @@ extension DockItemKind {
     }
 
     /// Dividers and spacers: layout-only tiles with nothing to open, name or hover.
+    /// The lowest `DockDocument` version that can hold an item of this kind. Builds up
+    /// to 1.8 understand version 1 and drop kinds they don't know, then save over the
+    /// file; a version they don't understand makes them read-only instead (FAB-B16).
+    var minimumDocumentVersion: Int {
+        switch self {
+        case .shortcut, .spacer, .smallSpacer: return 2
+        default: return 1
+        }
+    }
+
     var isLayoutOnly: Bool {
         self == .separator || isSpacer
     }

@@ -717,6 +717,10 @@ final class DockController {
             // ⌘-click opens the shortcut for editing, like ⌘-click shows a file.
             if modifiers.contains(.command) {
                 editShortcut(tile)
+            } else if let itemID = tile.itemID, shortcutRuns[itemID] != nil {
+                // Already running: a double-click must not run it twice. The context
+                // menu's Run Shortcut still starts another run on purpose.
+                return
             } else {
                 runShortcut(tile)
             }
@@ -885,14 +889,17 @@ final class DockController {
 
     // MARK: Shortcuts
 
-    /// Runs a shortcut tile's shortcut in the background. The tile bounces while it
-    /// runs, for at most `launchBounceTimeout`, and a failure is shown in an alert.
+    /// Runs a shortcut tile's shortcut in the background. The tile counts as running
+    /// (and bounces, if opening apps bounce) for at most `launchBounceTimeout`, and a
+    /// failure is shown in an alert.
     private func runShortcut(_ tile: DockTile) {
         guard let arguments = ShortcutsCLI.runArguments(name: tile.shortcutName,
                                                         identifier: tile.shortcutIdentifier) else { return }
         let name = tile.displayName.isEmpty ? (tile.shortcutName ?? "The shortcut") : tile.displayName
         let run = UUID()
-        if let itemID = tile.itemID, preferences.bounceWhileLaunching {
+        // Tracked whatever the bounce setting: it also stops a double-click running the
+        // shortcut twice, and tells VoiceOver the shortcut is running.
+        if let itemID = tile.itemID {
             shortcutRuns[itemID] = run
             model.setShortcutRunning(true, itemID: itemID)
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.launchBounceTimeout) { [weak self] in
@@ -913,16 +920,9 @@ final class DockController {
         model.setShortcutRunning(false, itemID: itemID)
     }
 
-    /// Opens the shortcut in the Shortcuts app. Its URL scheme finds a shortcut by
-    /// name only, so a shortcut renamed since it was added opens the app's list.
+    /// Opens the shortcut in the Shortcuts app (`ShortcutsCLI.editURL`).
     private func editShortcut(_ tile: DockTile) {
-        var components = URLComponents()
-        components.scheme = "shortcuts"
-        components.host = "open-shortcut"
-        if let name = tile.shortcutName {
-            components.queryItems = [URLQueryItem(name: "name", value: name)]
-        }
-        if let url = components.url { NSWorkspace.shared.open(url) }
+        if let url = ShortcutsCLI.editURL(name: tile.shortcutName) { NSWorkspace.shared.open(url) }
     }
 
     private func reportShortcutFailure(_ failure: ShortcutsCLI.Failure, name: String) {
@@ -930,8 +930,19 @@ final class DockController {
         alert.messageText = "“\(name)” stopped before it finished"
         alert.informativeText = failure.message
         alert.addButton(withTitle: "OK")
+        presentLateAlert(alert)
+    }
+
+    /// Shows an alert about something that finished long after the click (a shortcut,
+    /// an eject), then hands focus back to the app the user was in: the dock must
+    /// never keep it (the panels are non-activating for that reason).
+    private func presentLateAlert(_ alert: NSAlert) {
+        let previous = NSWorkspace.shared.frontmostApplication
         NSApp.activate(ignoringOtherApps: true)
         alert.runModal()
+        guard let previous, previous.processIdentifier != ProcessInfo.processInfo.processIdentifier,
+              !previous.isTerminated else { return }
+        AppLauncher.activate(previous, allWindows: false)
     }
 
     /// The app bundle a tile opens: its live (bookmark-resolved) URL, else the one
@@ -1024,8 +1035,7 @@ final class DockController {
         alert.messageText = "“\(FileManager.default.displayName(atPath: volume.path))” wasn’t ejected"
         alert.informativeText = error.localizedDescription
         alert.addButton(withTitle: "OK")
-        NSApp.activate(ignoringOtherApps: true)
-        alert.runModal()
+        presentLateAlert(alert)
     }
 
     /// A file drag entered or left a tile. Pausing on a folder tile opens the folder

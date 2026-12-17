@@ -202,10 +202,12 @@ final class DockStore: ObservableObject {
             }
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            // Stamp the version truthfully (FAB-B16): what this build writes is, by
-            // definition, `currentVersion`-shaped — never echo an older file's stamp.
+            // Stamp the version truthfully (FAB-B16): the lowest version that holds
+            // what this build writes, never an older file's echoed stamp. A dock with
+            // shortcuts or spacers gets a version older builds treat as read-only, so
+            // they can't drop those items and save over the file.
             var toWrite = document
-            toWrite.version = DockDocument.currentVersion
+            toWrite.version = document.versionNeeded
             let data = try encoder.encode(toWrite)
             try data.write(to: fileURL, options: .atomic)
         } catch {

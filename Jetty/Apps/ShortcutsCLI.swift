@@ -76,8 +76,27 @@ enum ShortcutsCLI {
     /// a renamed shortcut still runs, else by name. Nil when there is neither.
     static func runArguments(name: String?, identifier: String?) -> [String]? {
         if let identifier, !identifier.isEmpty { return ["run", identifier] }
-        if let name, !name.isEmpty { return ["run", name] }
-        return nil
+        guard let name, !name.isEmpty else { return nil }
+        // `--` ends the options, so a name like "--help" runs instead of printing help.
+        // Only then: a plain name keeps the exact form the tool documents.
+        return name.hasPrefix("-") ? ["run", "--", name] : ["run", name]
+    }
+
+    /// The URL that opens a shortcut in the Shortcuts app. Its URL scheme finds a
+    /// shortcut by name only, so a shortcut renamed since it was added opens the list.
+    static func editURL(name: String?) -> URL? {
+        var components = URLComponents()
+        components.scheme = "shortcuts"
+        components.host = "open-shortcut"
+        if let name {
+            // `URLQueryItem` leaves `+` (and the separators around it) unescaped, and a
+            // query decoder may read a bare `+` as a space.
+            var allowed = CharacterSet.urlQueryAllowed
+            allowed.remove(charactersIn: "+&=")
+            guard let value = name.addingPercentEncoding(withAllowedCharacters: allowed) else { return nil }
+            components.percentEncodedQuery = "name=" + value
+        }
+        return components.url
     }
 
     // MARK: Running the tool

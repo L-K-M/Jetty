@@ -86,4 +86,18 @@ final class ShortcutsCLITests: XCTestCase {
         }
         XCTAssertNotEqual(status, 0)
     }
+
+    /// A name that starts with a dash would otherwise be read as an option (e.g.
+    /// `--help` prints help and "succeeds").
+    func testNamesThatLookLikeOptionsAreRunAsNames() {
+        XCTAssertEqual(ShortcutsCLI.runArguments(name: "--help", identifier: nil), ["run", "--", "--help"])
+        XCTAssertEqual(ShortcutsCLI.runArguments(name: "Backup", identifier: nil), ["run", "Backup"])
+    }
+
+    /// `+` stays literal: a query decoder may read a bare `+` as a space.
+    func testEditURLEscapesTheName() throws {
+        let url = try XCTUnwrap(ShortcutsCLI.editURL(name: "A+B & C"))
+        XCTAssertEqual(url.absoluteString, "shortcuts://open-shortcut?name=A%2BB%20%26%20C")
+        XCTAssertEqual(ShortcutsCLI.editURL(name: nil)?.absoluteString, "shortcuts://open-shortcut")
+    }
 }

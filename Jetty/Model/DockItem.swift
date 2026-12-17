@@ -18,7 +18,8 @@ struct DockItem: Codable, Identifiable, Equatable {
     var customIconPath: String?
     /// For `.shortcut` items: the shortcut's name and, when known, its identifier.
     /// The identifier is what runs, so renaming the shortcut in the Shortcuts app
-    /// doesn't break the tile; the name is the fallback and the tile's default label.
+    /// doesn't break the tile. The name runs it when no identifier is known, opens it
+    /// for editing, and is the tile's default label.
     var shortcutName: String?
     var shortcutIdentifier: String?
 

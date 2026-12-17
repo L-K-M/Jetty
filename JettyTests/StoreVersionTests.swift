@@ -2,9 +2,9 @@ import XCTest
 @testable import Jetty
 
 
-/// FAB-B16: the store must stamp `DockDocument.currentVersion` on everything it
-/// writes, and must never overwrite a file written by a *newer* build (whose
-/// content it can only decode lossily).
+/// FAB-B16: the store must stamp the version its content needs on everything it
+/// writes (`DockDocument.versionNeeded`), and must never overwrite a file written by
+/// a *newer* build (whose content it can only decode lossily).
 final class StoreVersionTests: XCTestCase {
 
     private var dir: URL!
@@ -60,7 +60,7 @@ final class StoreVersionTests: XCTestCase {
 
     // MARK: Normal saves stamp the version truthfully
 
-    func testNormalSaveWritesCurrentVersion() throws {
+    func testNormalSaveWritesTheVersionItsContentNeeds() throws {
         let store = DockStore(fileURL: fileURL, debounce: 0.01)
         XCTAssertFalse(store.loadedFromDisk)
         XCTAssertFalse(store.isReadOnly)
@@ -69,9 +69,9 @@ final class StoreVersionTests: XCTestCase {
                                bundleIdentifier: "com.apple.Safari"))
         store.flush()
 
-        XCTAssertEqual(try versionField(of: fileURL), DockDocument.currentVersion)
+        XCTAssertEqual(try versionField(of: fileURL), 1)
         let decoded = try XCTUnwrap(DockStore.load(from: fileURL))
-        XCTAssertEqual(decoded.version, DockDocument.currentVersion)
+        XCTAssertEqual(decoded.version, 1)
         XCTAssertEqual(decoded.items.count, 1)
     }
 
@@ -89,9 +89,36 @@ final class StoreVersionTests: XCTestCase {
         store.addItem(DockItem(kind: .file, displayName: "More Notes"))
         store.flush()
 
-        XCTAssertEqual(try versionField(of: fileURL), DockDocument.currentVersion)
+        XCTAssertEqual(try versionField(of: fileURL), 1)
         let decoded = try XCTUnwrap(DockStore.load(from: fileURL))
-        XCTAssertEqual(decoded.version, DockDocument.currentVersion)
+        XCTAssertEqual(decoded.version, 1)
         XCTAssertEqual(decoded.items.count, 2)
+    }
+
+    // MARK: Item kinds an older build doesn't know raise the stamp
+
+    /// Builds up to 1.8 drop item kinds they don't know when they load, then save
+    /// over the file on quit, so a shortcut or spacer would be lost for good after a
+    /// downgrade. Stamping a version they don't understand makes them read-only.
+    func testShortcutsAndSpacersStampAVersionOlderBuildsWontOverwrite() throws {
+        let store = DockStore(fileURL: fileURL, debounce: 0.01)
+        store.addItem(DockItem(kind: .spacer))
+        store.flush()
+        XCTAssertGreaterThan(try XCTUnwrap(try versionField(of: fileURL)), 1)
+
+        store.setItems([DockItem.shortcut(ShortcutsCLI.Shortcut(name: "Backup", identifier: nil))])
+        store.flush()
+        XCTAssertGreaterThan(try XCTUnwrap(try versionField(of: fileURL)), 1)
+    }
+
+    /// A dock with only the kinds older builds know keeps version 1, so going back
+    /// to an older build leaves it editable.
+    func testPlainDocksKeepTheVersionOlderBuildsCanEdit() throws {
+        let store = DockStore(fileURL: fileURL, debounce: 0.01)
+        store.addItem(DockItem(kind: .separator))
+        store.addItem(DockItem(kind: .application, displayName: "Safari", bundleIdentifier: "com.apple.Safari"))
+        store.flush()
+        XCTAssertEqual(try versionField(of: fileURL), 1)
+        XCTAssertFalse(DockStore(fileURL: fileURL, debounce: 0.01).isReadOnly)
     }
 }

@@ -25,6 +25,8 @@
   shortcut tile bounces while it runs, and an error from the shortcut shows in
   an alert. Turn off Show divider lines in Settings ▸ Appearance to keep a
   divider's gap without its line. Right-click a divider or spacer to remove it.
+  If you go back to an older version, a dock with shortcuts or spacers opens
+  read-only there, so those items aren't lost.
 - Drop a disk, USB stick, disk image or network share on the Trash tile to
   eject it, as in the macOS Dock. If it can't be ejected, for example because
   an app is using it, an alert says why.

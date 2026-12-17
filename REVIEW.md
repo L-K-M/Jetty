@@ -599,7 +599,12 @@ pairwise matrix unless a full cross-product is required for a release blocker.
   fails, or whose dialog you cancel, shows the alert; ⌘-click and Edit in Shortcuts
   open it. Spacers and Small Spacers on all four edges, magnified and in the overflow
   state; Show divider lines off keeps the gap; right-click removes a divider or
-  spacer; two Trash tiles both open, take drops and show full.
+  spacer; two Trash tiles both open, take drops and show full. A double-click runs a
+  shortcut once; Run Shortcut in the menu runs it again on purpose. After the failure
+  alert, the app you were in has focus again (also after a failed eject). A shortcut
+  named with `+` or starting with `-` opens and runs. Downgrade: with a spacer or
+  shortcut in the dock, v1.8.0 opens it read-only and quitting it leaves `dock.json`
+  untouched; without them, v1.8.0 can still edit the dock.
 - Trash drops and spring-loading: a USB stick, an SD card, a mounted disk image and a
   network share dropped on the Trash eject (the stick and image disappear from Finder
   and Disk Utility); a volume with an open file shows the alert; Macintosh HD beeps

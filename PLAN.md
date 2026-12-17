@@ -339,13 +339,17 @@ struct DockItem: Codable, Identifiable {
     var url: URL?                      // for .url, or fallback path
     var bundleIdentifier: String?      // for .application — match against running apps
     var folderDisplay: FolderStackStyle? // for .folder — fan/grid/list "stack"
+    var shortcutName: String?          // for .shortcut — the label and fallback target
+    var shortcutIdentifier: String?    // for .shortcut — what runs, so renames don't break it
 }
 
 enum DockItemKind: String, Codable {
     case application                   // a pinned app (shows running indicator + count)
     case file, folder                 // a document or a folder "stack"
     case url                          // a web/deeplink tile
-    case separator                    // a visual divider / spacer
+    case shortcut                     // a Shortcuts shortcut, run with /usr/bin/shortcuts
+    case separator                    // a visual divider (its line can be hidden)
+    case spacer, smallSpacer          // a blank gap, one tile or half a tile long
     case trash                        // the Trash (drop to delete; click to open; empty)
     case clock                        // the date/time widget tile  (improvement #3)
     case jettyMenu                    // the Start-menu launcher button (improvement #3)
@@ -372,6 +376,7 @@ computed by `DockModel` from `DockDocument` + `RunningAppsModel`. Running apps s
 | Right-click an app tile | Edge-aware synthesized menu: Show, Hide, Quit, Force Quit, Keep in Dock, Show in Finder | `NSRunningApplication`/`NSWorkspace` (none) |
 | Drag tiles | Reorder; drag out to remove | (none) |
 | Click the Trash tile | Open Trash; **drop** files to delete; menu → Empty Trash | `FileManager`/`NSWorkspace` (none) |
+| Click a shortcut tile | Run the shortcut in the background (the tile bounces until it ends; an error shows in an alert); ⌘-click opens it in Shortcuts | `/usr/bin/shortcuts run <identifier>` (none; no Automation) |
 | Hover a tile | Running app → window peek (names, or live thumbnails); folder → contents stack; optional name label | (thumbnails: Screen Recording) |
 | Click the Jetty Menu tile / hotkey | Open the Start-menu launcher | (none; power cmds: Automation) |
 

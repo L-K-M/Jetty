@@ -16,6 +16,11 @@ struct DockItem: Codable, Identifiable, Equatable {
     var folderDisplay: FolderStackStyle?
     /// Path to a user-chosen image that overrides the default icon (MF-7).
     var customIconPath: String?
+    /// For `.shortcut` items: the shortcut's name and, when known, its identifier.
+    /// The identifier is what runs, so renaming the shortcut in the Shortcuts app
+    /// doesn't break the tile; the name is the fallback and the tile's default label.
+    var shortcutName: String?
+    var shortcutIdentifier: String?
 
     init(id: UUID = UUID(),
          kind: DockItemKind,
@@ -24,7 +29,9 @@ struct DockItem: Codable, Identifiable, Equatable {
          url: URL? = nil,
          bundleIdentifier: String? = nil,
          folderDisplay: FolderStackStyle? = nil,
-         customIconPath: String? = nil) {
+         customIconPath: String? = nil,
+         shortcutName: String? = nil,
+         shortcutIdentifier: String? = nil) {
         self.id = id
         self.kind = kind
         self.displayName = displayName
@@ -33,6 +40,8 @@ struct DockItem: Codable, Identifiable, Equatable {
         self.bundleIdentifier = bundleIdentifier
         self.folderDisplay = folderDisplay
         self.customIconPath = customIconPath
+        self.shortcutName = shortcutName
+        self.shortcutIdentifier = shortcutIdentifier
     }
 
     init(from decoder: Decoder) throws {
@@ -47,10 +56,13 @@ struct DockItem: Codable, Identifiable, Equatable {
         // style) rather than dropping it (ISSUE-8).
         folderDisplay = (try? c.decodeIfPresent(FolderStackStyle.self, forKey: .folderDisplay)) ?? nil
         customIconPath = try c.decodeIfPresent(String.self, forKey: .customIconPath)
+        shortcutName = try c.decodeIfPresent(String.self, forKey: .shortcutName)
+        shortcutIdentifier = try c.decodeIfPresent(String.self, forKey: .shortcutIdentifier)
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, kind, displayName, bookmark, url, bundleIdentifier, folderDisplay, customIconPath
+        case shortcutName, shortcutIdentifier
     }
 
     /// A stable identity used to dedup a pinned app against the same app appearing
@@ -93,5 +105,11 @@ struct DockItem: Codable, Identifiable, Equatable {
     /// so it stays available to the Linux build and its tests.
     static func fromLink(_ url: URL, name: String? = nil) -> DockItem {
         DockItem(kind: .url, displayName: name ?? url.host ?? url.absoluteString, url: url)
+    }
+
+    /// A pinned shortcut from the Shortcuts app, labelled with its name.
+    static func shortcut(_ shortcut: ShortcutsCLI.Shortcut) -> DockItem {
+        DockItem(kind: .shortcut, displayName: shortcut.name,
+                 shortcutName: shortcut.name, shortcutIdentifier: shortcut.identifier)
     }
 }

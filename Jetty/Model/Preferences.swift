@@ -56,6 +56,7 @@ final class Preferences: ObservableObject {
         // an app's tile while it opens (on, as in the macOS Dock).
         static let dimHiddenApps = false
         static let bounceWhileLaunching = true
+        static let showDividerLines = true
         static let windowPreviewMode = WindowPreviewMode.names
         // Position
         static let edge = DockEdge.bottom
@@ -132,6 +133,7 @@ final class Preferences: ObservableObject {
         static let accentGlow = "accentGlow"
         static let dimHiddenApps = "dimHiddenApps"
         static let bounceWhileLaunching = "bounceWhileLaunching"
+        static let showDividerLines = "showDividerLines"
         static let windowPreviewMode = "windowPreviewMode"
         static let edge = "edge"
         static let alignment = "alignment"
@@ -201,6 +203,8 @@ final class Preferences: ObservableObject {
     @Published var accentGlow: Bool { didSet { defaults.set(accentGlow, forKey: Key.accentGlow) } }
     @Published var dimHiddenApps: Bool { didSet { defaults.set(dimHiddenApps, forKey: Key.dimHiddenApps) } }
     @Published var bounceWhileLaunching: Bool { didSet { defaults.set(bounceWhileLaunching, forKey: Key.bounceWhileLaunching) } }
+    /// Off: dividers keep their gap but draw no line (Appearance ▸ Show divider lines).
+    @Published var showDividerLines: Bool { didSet { defaults.set(showDividerLines, forKey: Key.showDividerLines) } }
     @Published var windowPreviewMode: WindowPreviewMode { didSet { defaults.set(windowPreviewMode.rawValue, forKey: Key.windowPreviewMode) } }
 
     // MARK: Position
@@ -324,6 +328,7 @@ final class Preferences: ObservableObject {
         accentGlow = bool(Key.accentGlow, d.accentGlow)
         dimHiddenApps = bool(Key.dimHiddenApps, d.dimHiddenApps)
         bounceWhileLaunching = bool(Key.bounceWhileLaunching, d.bounceWhileLaunching)
+        showDividerLines = bool(Key.showDividerLines, d.showDividerLines)
         windowPreviewMode = WindowPreviewMode(rawValue: string(Key.windowPreviewMode, d.windowPreviewMode.rawValue)) ?? d.windowPreviewMode
 
         edge = DockEdge(rawValue: string(Key.edge, d.edge.rawValue)) ?? d.edge

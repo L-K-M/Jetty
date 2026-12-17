@@ -228,4 +228,14 @@ final class PreferencesTests: XCTestCase {
         XCTAssertTrue(b.dimHiddenApps)
         XCTAssertFalse(b.bounceWhileLaunching)
     }
+
+    // MARK: Dividers
+
+    func testDividerLinesShowByDefaultAndCanBeHidden() {
+        let defaults = freshDefaults()
+        let a = Preferences(defaults: defaults)
+        XCTAssertTrue(a.showDividerLines)
+        a.showDividerLines = false
+        XCTAssertFalse(Preferences(defaults: defaults).showDividerLines)
+    }
 }

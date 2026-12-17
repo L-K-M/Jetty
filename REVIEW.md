@@ -593,6 +593,13 @@ pairwise matrix unless a full cross-product is required for a release blocker.
   doesn't bounce. A launch that fails stops bouncing; Reduce Motion pulses instead.
   Clicks just past the dock's edge reach the window behind it whenever no tile is
   bouncing.
+- Shortcuts, spacers and dividers: Add ▸ Shortcut… lists your shortcuts (and says so
+  when there are none); a click runs the shortcut with no Automation prompt and the
+  tile bounces until it finishes; a shortcut renamed in Shortcuts still runs; one that
+  fails, or whose dialog you cancel, shows the alert; ⌘-click and Edit in Shortcuts
+  open it. Spacers and Small Spacers on all four edges, magnified and in the overflow
+  state; Show divider lines off keeps the gap; right-click removes a divider or
+  spacer; two Trash tiles both open, take drops and show full.
 - Signed release: mount the DMG, inspect contents, verify Team ID, entitlements,
   notarization, and quarantine; update; normal quit restore; force-termination recovery.
 - Jetty Prime naming (display name only; the bundle is still Jetty.app): About, both

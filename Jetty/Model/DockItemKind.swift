@@ -3,15 +3,23 @@ import Foundation
 import CoreGraphics
 #endif
 
-/// What a dock tile *is*. Apps, files/folders, and links are launchable targets;
-/// the rest are built-in tiles (a divider, the Trash, the date/time widget, and
-/// the Start-menu-style Jetty Menu button). See PLAN.md §6.
+/// What a dock tile *is*. Apps, files/folders, links and shortcuts are launchable
+/// targets; the rest are built-in tiles (a divider, a blank spacer, the Trash, the
+/// date/time widget, and the Start-menu-style Jetty Menu button). See PLAN.md §6.
+///
+/// An older build skips an item whose kind it doesn't know (`DockDocument`'s lossy
+/// decode) instead of failing to load the whole dock.
 enum DockItemKind: String, Codable {
     case application
     case file
     case folder
     case url
+    /// A shortcut from the Shortcuts app, run by `ShortcutsCLI` on click.
+    case shortcut
     case separator
+    /// Blank gaps: one tile long, or half a tile. Nothing is drawn.
+    case spacer
+    case smallSpacer
     case trash
     case clock
     case jettyMenu
@@ -40,8 +48,21 @@ extension DockItemKind {
         case .nowPlaying: return 2.4
         case .clock, .systemMonitor, .worldClock, .weather: return 1.6
         case .battery, .pomodoro: return 1.4
+        case .smallSpacer: return 0.5
         default: return 1.0
         }
+    }
+
+    /// Blank gaps that take up room along the dock and draw nothing. Unlike every
+    /// other tile, a spacer's `tileWidthFactor` is its length *along* the dock on
+    /// vertical docks too (`DockTileGeometry` handles the axis).
+    var isSpacer: Bool {
+        self == .spacer || self == .smallSpacer
+    }
+
+    /// Dividers and spacers: layout-only tiles with nothing to open, name or hover.
+    var isLayoutOnly: Bool {
+        self == .separator || isSpacer
     }
 
     /// Built-in live widgets render with their own SwiftUI view (no file icon).
@@ -56,7 +77,7 @@ extension DockItemKind {
     /// own SwiftUI content, so accepting a custom path for them would be misleading.
     var supportsCustomIcon: Bool {
         switch self {
-        case .application, .file, .folder, .url: return true
+        case .application, .file, .folder, .url, .shortcut: return true
         default: return false
         }
     }

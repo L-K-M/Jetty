@@ -39,6 +39,8 @@ final class DockController {
     private var launchBounceTimeouts: [String: DispatchWorkItem] = [:]
     /// Per bundle id, the watch on a launching app (see `endLaunchBounceWhenFinished`).
     private var launchObservations: [String: [NSKeyValueObservation]] = [:]
+    /// The latest run of each shortcut tile, by backing item id (see `endShortcutBounce`).
+    private var shortcutRuns: [UUID: UUID] = [:]
 
     /// Last-seen "structural" preference signatures, so a preference mutation only
     /// does the work it actually needs: pure-appearance tweaks (opacity/tint/corner/
@@ -157,7 +159,8 @@ final class DockController {
         // The panels make room for a bouncing tile only while one bounces
         // (`DockPanelController.contentSize`). `receive(on:)` comes first so the
         // check reads the stored value; `@Published` emits before it stores.
-        model.$launchingBundleIDs
+        Publishers.Merge(model.$launchingBundleIDs.map { _ in () },
+                         model.$runningShortcutItemIDs.map { _ in () })
             .receive(on: RunLoop.main)
             .map { [weak self] _ in self?.model.hasLaunchingTiles ?? false }
             .removeDuplicates()
@@ -699,6 +702,13 @@ final class DockController {
                 return
             }
             openItem(tile)
+        case .shortcut:
+            // ⌘-click opens the shortcut for editing, like ⌘-click shows a file.
+            if modifiers.contains(.command) {
+                editShortcut(tile)
+            } else {
+                runShortcut(tile)
+            }
         case .trash:
             AppLauncher.openTrash()
         case .clock:
@@ -731,7 +741,7 @@ final class DockController {
         case .jettyMenu:
             openJettyMenu(from: tile)
             return   // don't hide the dock; the menu is its own panel
-        case .separator, .runningApps:
+        case .separator, .spacer, .smallSpacer, .runningApps:
             return
         }
         // Don't hide on click — the dock stays put until the pointer leaves it, then the
@@ -860,6 +870,57 @@ final class DockController {
             app.observe(\.isFinishedLaunching, options: [.initial]) { app, _ in end(app) },
             app.observe(\.isTerminated, options: [.initial]) { app, _ in end(app) },
         ]
+    }
+
+    // MARK: Shortcuts
+
+    /// Runs a shortcut tile's shortcut in the background. The tile bounces while it
+    /// runs, for at most `launchBounceTimeout`, and a failure is shown in an alert.
+    private func runShortcut(_ tile: DockTile) {
+        guard let arguments = ShortcutsCLI.runArguments(name: tile.shortcutName,
+                                                        identifier: tile.shortcutIdentifier) else { return }
+        let name = tile.displayName.isEmpty ? (tile.shortcutName ?? "The shortcut") : tile.displayName
+        let run = UUID()
+        if let itemID = tile.itemID, preferences.bounceWhileLaunching {
+            shortcutRuns[itemID] = run
+            model.setShortcutRunning(true, itemID: itemID)
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.launchBounceTimeout) { [weak self] in
+                self?.endShortcutBounce(itemID: itemID, run: run)
+            }
+        }
+        ShortcutsCLI.run(arguments: arguments) { [weak self] failure in
+            if let itemID = tile.itemID { self?.endShortcutBounce(itemID: itemID, run: run) }
+            if let failure { self?.reportShortcutFailure(failure, name: name) }
+        }
+    }
+
+    /// Stops a shortcut tile's bounce, but only for its latest run: an earlier run
+    /// that finishes first must not cut a later one's bounce short.
+    private func endShortcutBounce(itemID: UUID, run: UUID) {
+        guard shortcutRuns[itemID] == run else { return }
+        shortcutRuns[itemID] = nil
+        model.setShortcutRunning(false, itemID: itemID)
+    }
+
+    /// Opens the shortcut in the Shortcuts app. Its URL scheme finds a shortcut by
+    /// name only, so a shortcut renamed since it was added opens the app's list.
+    private func editShortcut(_ tile: DockTile) {
+        var components = URLComponents()
+        components.scheme = "shortcuts"
+        components.host = "open-shortcut"
+        if let name = tile.shortcutName {
+            components.queryItems = [URLQueryItem(name: "name", value: name)]
+        }
+        if let url = components.url { NSWorkspace.shared.open(url) }
+    }
+
+    private func reportShortcutFailure(_ failure: ShortcutsCLI.Failure, name: String) {
+        let alert = NSAlert()
+        alert.messageText = "“\(name)” stopped before it finished"
+        alert.informativeText = failure.message
+        alert.addButton(withTitle: "OK")
+        NSApp.activate(ignoringOtherApps: true)
+        alert.runModal()
     }
 
     /// The app bundle a tile opens: its live (bookmark-resolved) URL, else the one
@@ -1017,6 +1078,15 @@ final class DockController {
                     self?.removeItemWithPoof(itemID)
                 })
             }
+        case .shortcut:
+            actions.append(DockContextAction(title: "Run Shortcut") { [weak self] in self?.runShortcut(tile) })
+            actions.append(DockContextAction(title: "Edit in Shortcuts") { [weak self] in self?.editShortcut(tile) })
+            if let itemID = tile.itemID {
+                actions.append(.separator)
+                actions.append(DockContextAction(title: "Remove from Dock", isDestructive: true) { [weak self] in
+                    self?.removeItemWithPoof(itemID)
+                })
+            }
         case .trash:
             actions.append(DockContextAction(title: "Open Trash") { AppLauncher.openTrash() })
             actions.append(DockContextAction(title: "Empty Trash…", isDestructive: true) { [weak self] in
@@ -1047,7 +1117,15 @@ final class DockController {
             actions.append(DockContextAction(title: "Reset") { PomodoroTimer.shared.reset() })
         case .jettyMenu:
             actions.append(DockContextAction(title: "Open Jetty Menu") { [weak self] in self?.openJettyMenu(from: tile) })
-        case .separator, .runningApps:
+        case .separator, .spacer, .smallSpacer:
+            // Spacers draw nothing and a divider can hide its line, so the dock
+            // offers a way to remove one without a trip to Settings.
+            if let itemID = tile.itemID {
+                actions.append(DockContextAction(title: "Remove from Dock", isDestructive: true) { [weak self] in
+                    self?.removeItemWithPoof(itemID)
+                })
+            }
+        case .runningApps:
             break
         }
         return actions

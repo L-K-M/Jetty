@@ -296,4 +296,26 @@ final class DockTileMergeTests: XCTestCase {
         // Pinned and hidden, pinned and not running, running-only hidden, running-only shown.
         XCTAssertEqual(tiles.map(\.isHidden), [true, false, true, false])
     }
+
+    func testEachTrashItemBecomesItsOwnTile() {
+        let first = DockItem(kind: .trash, displayName: "Trash")
+        let second = DockItem(kind: .trash, displayName: "Bin")
+        let tiles = DockTileMerge.makeTiles(pinned: [first, second], running: [], showRunningApps: false,
+                                            isTrashURL: { _ in false })
+        XCTAssertEqual(tiles.map(\.kind), [.trash, .trash])
+        XCTAssertEqual(tiles.map(\.itemID), [first.id, second.id])
+        XCTAssertEqual(Set(tiles.map(\.id)).count, 2, "two Trash tiles need two ids")
+        XCTAssertEqual(tiles.map(\.displayName), ["Trash", "Bin"])
+    }
+
+    func testShortcutTilesCarryTheirShortcut() {
+        let shortcut = DockItem.shortcut(.init(name: "Backup", identifier: "0E1E2E3E-1111-4222-8333-944445555666"))
+        let tiles = DockTileMerge.makeTiles(pinned: [shortcut, DockItem(kind: .spacer)], running: [],
+                                            showRunningApps: false, isTrashURL: { _ in false })
+        XCTAssertEqual(tiles.map(\.kind), [.shortcut, .spacer])
+        XCTAssertEqual(tiles[0].displayName, "Backup")
+        XCTAssertEqual(tiles[0].shortcutName, "Backup")
+        XCTAssertEqual(tiles[0].shortcutIdentifier, "0E1E2E3E-1111-4222-8333-944445555666")
+        XCTAssertNil(tiles[1].shortcutName)
+    }
 }

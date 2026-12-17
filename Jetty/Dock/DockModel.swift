@@ -34,6 +34,9 @@ final class DockModel: ObservableObject {
     /// finishes launching. Like `unresponsivePIDs`, this changes tile rendering
     /// only; it must not rebuild or relayout the dock.
     @Published private(set) var launchingBundleIDs = Set<String>()
+    /// Shortcut tiles whose shortcut is running, by backing item id, so they bounce
+    /// like opening apps. `DockController` decides when a run starts and stops.
+    @Published private(set) var runningShortcutItemIDs = Set<UUID>()
 
     /// `DockModel.`, not `Self.`, and it has to stay that way: a stored property
     /// initializer runs before there is a `self`, so `Self` is the covariant dynamic
@@ -115,15 +118,35 @@ final class DockModel: ObservableObject {
         }
     }
 
+    func setShortcutRunning(_ running: Bool, itemID: UUID) {
+        guard runningShortcutItemIDs.contains(itemID) != running else { return }
+        if running {
+            runningShortcutItemIDs.insert(itemID)
+        } else {
+            runningShortcutItemIDs.remove(itemID)
+        }
+    }
+
+    /// Whether the tile should show as opening: an app that is launching, or a
+    /// shortcut that is running.
     func isLaunching(_ tile: DockTile) -> Bool {
-        guard tile.kind == .application, let bundleID = tile.bundleIdentifier else { return false }
-        return launchingBundleIDs.contains(bundleID)
+        switch tile.kind {
+        case .application:
+            guard let bundleID = tile.bundleIdentifier else { return false }
+            return launchingBundleIDs.contains(bundleID)
+        case .shortcut:
+            guard let itemID = tile.itemID else { return false }
+            return runningShortcutItemIDs.contains(itemID)
+        default:
+            return false
+        }
     }
 
     /// Whether any tile in the dock is bouncing, so the panel budgets room for the
     /// bounce only while it's needed.
     var hasLaunchingTiles: Bool {
-        !launchingBundleIDs.isEmpty && tiles.contains(where: isLaunching)
+        guard !launchingBundleIDs.isEmpty || !runningShortcutItemIDs.isEmpty else { return false }
+        return tiles.contains(where: isLaunching)
     }
 
     /// The currently resolved Trash fullness, pushed by the controller's
@@ -201,9 +224,13 @@ final class DockModel: ObservableObject {
                 image = JettyIcons.shared.icon(for: target(for: tile, url: url))
                     ?? NSWorkspace.shared.icon(forFile: url.path)
             }
+        case .shortcut:
+            // The Shortcuts app's own icon: a shortcut's glyph and colour aren't
+            // available through public API. A custom icon (above) can replace it.
+            image = appURL(forBundleID: Self.shortcutsBundleID).map { NSWorkspace.shared.icon(forFile: $0.path) }
         case .trash:
             image = nil
-        case .separator, .clock, .jettyMenu, .runningApps,
+        case .separator, .spacer, .smallSpacer, .clock, .jettyMenu, .runningApps,
              .battery, .systemMonitor, .worldClock, .pomodoro, .weather, .nowPlaying:
             image = nil   // rendered with custom views
         }
@@ -227,6 +254,8 @@ final class DockModel: ObservableObject {
             return .file(url)
         }
     }
+
+    static let shortcutsBundleID = "com.apple.shortcuts"
 
     private func appURL(forBundleID bundleID: String?) -> URL? {
         guard let bundleID else { return nil }

@@ -18,6 +18,13 @@
   labels. With Reduce Motion on, the tile pulses instead of bouncing.
 - Turning Show name on hover on or off now resizes the dock right away, so the
   label is no longer clipped until something else changes.
+- New items in Settings ▸ Items ▸ Add: spacers (one tile long, or half a tile)
+  and shortcuts from the Shortcuts app. Clicking a shortcut tile runs it and
+  ⌘-click opens it in Shortcuts. Shortcuts run through Apple's `shortcuts`
+  command-line tool, so Jetty Prime asks for no Automation permission. A
+  shortcut tile bounces while it runs, and an error from the shortcut shows in
+  an alert. Turn off Show divider lines in Settings ▸ Appearance to keep a
+  divider's gap without its line. Right-click a divider or spacer to remove it.
 - Theme import also reads Invoque themes, and reads Zap themes through Livery
   0.2.0's shared theme reader. A Zap theme with a wrong-typed field, or one
   carrying only less common Zap keys, now imports instead of failing. A Zap or

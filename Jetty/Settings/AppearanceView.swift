@@ -59,6 +59,9 @@ struct AppearanceView: View {
                 Toggle("Accent glow on hover", isOn: $preferences.accentGlow)
                 Toggle("Dim hidden apps", isOn: $preferences.dimHiddenApps)
                 Toggle("Bounce apps while they open", isOn: $preferences.bounceWhileLaunching)
+                    .help("Shortcuts items bounce while their shortcut runs, too.")
+                Toggle("Show divider lines", isOn: $preferences.showDividerLines)
+                    .help("Off: dividers keep their gap but draw no line.")
             }
 
             Section("Retro flourishes") {

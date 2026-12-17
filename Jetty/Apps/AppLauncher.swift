@@ -5,26 +5,6 @@ import AppKit
 /// See PLAN.md §7.
 enum AppLauncher {
 
-    /// Opens a pinned item: launches/activates an app, or opens a file/folder/url.
-    static func open(_ item: DockItem) {
-        switch item.kind {
-        case .application:
-            if let bundleID = item.bundleIdentifier,
-               let running = NSWorkspace.shared.runningApplications.first(where: { $0.bundleIdentifier == bundleID }) {
-                activate(running)
-            } else if let url = resolvedURL(item) {
-                launchApplication(at: url)
-            }
-        case .file, .folder, .url:
-            if let url = resolvedURL(item) { NSWorkspace.shared.open(url) }
-        case .trash:
-            openTrash()
-        case .separator, .clock, .jettyMenu, .runningApps,
-             .battery, .systemMonitor, .worldClock, .pomodoro, .weather, .nowPlaying:
-            break   // non-launchable built-in / widget tiles
-        }
-    }
-
     /// Opens the app at `url`. `completion`, if given, runs on the main queue once
     /// Launch Services has started the launch (or failed to); the app may not have
     /// finished launching yet.
@@ -118,10 +98,6 @@ enum AppLauncher {
             catch { NSLog("Jetty: trash failed for \(url.lastPathComponent): \(error.localizedDescription)") }
         }
         return moved
-    }
-
-    static func resolvedURL(_ item: DockItem) -> URL? {
-        BookmarkResolver.resolve(item)?.url
     }
 
     private static var ownProcessID: pid_t { ProcessInfo.processInfo.processIdentifier }

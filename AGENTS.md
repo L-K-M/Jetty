@@ -109,7 +109,8 @@ Mirrors `PLAN.md §11`:
   unused on macOS, see `docs/linux-port-plan.md` §JP-03).
 - `Apps/` — `RunningAppsModel` (NSWorkspace running apps) over the portable
   `RunningAppInfo` value type, `TrashLocations` (Finder's Trash on Darwin, the XDG
-  trash elsewhere), `AppLauncher`, and
+  trash elsewhere), `AppLauncher`, `ShortcutsCLI` (lists and runs shortcuts through
+  `/usr/bin/shortcuts`, so Shortcuts tiles need no Automation permission), and
   `TrashMonitor` (DispatchSource watch so the Trash tile reflects empty/full live).
 - `SystemDock/` — `SystemDockController` (hide/re-assert/restore the real Dock).
 - `Dock/` — `DockController` (the brain), `DockPanelController` (per-display
@@ -234,7 +235,8 @@ feature: two tiles pointing at one app are allowed to differ.
   `MagnificationCurve`, `ClockFormatter`, `AppSearch`, `PowerCommand` mapping,
   `ExpressionEvaluator`, `UnitConverter`, `CurrencyService`, `MenuCommand`,
   `FolderStack`, `SystemStats`/`WeatherService`, `NowPlayingService.parse`,
-  `HotkeyBinding`, the click slots and `AppClickAction` plans, Codable +
+  `HotkeyBinding`, the click slots and `AppClickAction` plans, `ShortcutsCLI`
+  parsing, Codable +
   forward-compat, `Preferences` clamping and the
   `AppearancePreset` round-trip. The shared packages test their own code.
 - `AppDelegate.applicationDidFinishLaunching` is guarded by `isRunningTests`, so the

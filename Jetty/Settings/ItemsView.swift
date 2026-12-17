@@ -4,8 +4,9 @@ import UniformTypeIdentifiers
 import PictKit
 
 /// Manage the dock's pinned items: reorder, remove, and add apps / files / folders /
-/// links and the built-in tiles (separator, clock, Trash, Jetty Menu). Running apps
-/// that aren't pinned appear automatically and aren't listed here. See PLAN.md §7.
+/// links / shortcuts and the built-in tiles (separator, spacers, clock, Trash, Jetty
+/// Menu). Running apps that aren't pinned appear automatically and aren't listed
+/// here. See PLAN.md §7.
 struct ItemsView: View {
     @ObservedObject var store: DockStore
     @State private var selection: Set<UUID> = []
@@ -38,8 +39,11 @@ struct ItemsView: View {
                     Button("Application…") { addApplication() }
                     Button("File or Folder…") { addFileOrFolder() }
                     Button("Link…") { addLink() }
+                    Button("Shortcut…") { addShortcut() }
                     Divider()
                     Button("Separator") { store.addItem(DockItem(kind: .separator)) }
+                    Button("Spacer") { store.addItem(DockItem(kind: .spacer)) }
+                    Button("Small Spacer") { store.addItem(DockItem(kind: .smallSpacer)) }
                     Button("Clock") { store.addItem(DockItem(kind: .clock, displayName: "Clock")) }
                     Button("Jetty Menu") { store.addItem(DockItem(kind: .jettyMenu, displayName: "Jetty Menu")) }
                     Button("Running Apps") {
@@ -75,7 +79,7 @@ struct ItemsView: View {
             Text(item.kind.rawValue).font(.caption).foregroundStyle(.secondary)
         }
         .contextMenu {
-            if item.kind != .separator && item.kind != .runningApps {
+            if !item.kind.isLayoutOnly && item.kind != .runningApps {
                 Button("Rename…") { renameItem(item) }
                 if supportsCustomIcon(item) {
                     Button("Set Custom Icon…") { setCustomIcon(item) }
@@ -161,6 +165,13 @@ struct ItemsView: View {
     private func defaultIcon(for item: DockItem) -> some View {
         switch effectiveKind(item) {
         case .separator: Image(systemName: "minus")
+        case .spacer, .smallSpacer: Image(systemName: "rectangle.dashed")
+        case .shortcut:
+            if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: DockModel.shortcutsBundleID) {
+                Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().scaledToFit()
+            } else {
+                Image(systemName: "bolt.fill")
+            }
         case .clock: Image(systemName: "clock")
         case .jettyMenu: Image(systemName: "square.grid.2x2.fill")
         case .trash: Image(systemName: "trash")
@@ -227,6 +238,9 @@ struct ItemsView: View {
         if !item.displayName.isEmpty { return item.displayName }
         switch item.kind {
         case .separator: return "Separator"
+        case .spacer: return "Spacer"
+        case .smallSpacer: return "Small Spacer"
+        case .shortcut: return item.shortcutName ?? "Shortcut"
         default: return item.url?.deletingPathExtension().lastPathComponent ?? item.kind.rawValue
         }
     }
@@ -290,6 +304,51 @@ struct ItemsView: View {
 
         guard let url = ItemsView.normalizedLinkURL(from: field.stringValue) else { return }
         store.addItem(DockItem.fromLink(url))
+    }
+
+    /// Lists the user's shortcuts (off the main thread: the tool takes a moment),
+    /// then asks which one to pin. Clicking the tile runs it.
+    private func addShortcut() {
+        DispatchQueue.global(qos: .userInitiated).async {
+            let result = ShortcutsCLI.list()
+            DispatchQueue.main.async { chooseShortcut(from: result) }
+        }
+    }
+
+    private func chooseShortcut(from result: Result<[ShortcutsCLI.Shortcut], ShortcutsCLI.Failure>) {
+        let alert = NSAlert()
+        let shortcuts: [ShortcutsCLI.Shortcut]
+        switch result {
+        case .failure(let failure):
+            alert.messageText = "Couldn't list your shortcuts"
+            alert.informativeText = failure.message
+            alert.runModal()
+            return
+        case .success(let list) where list.isEmpty:
+            alert.messageText = "You have no shortcuts yet"
+            alert.informativeText = "Make one in the Shortcuts app, then add it here."
+            alert.runModal()
+            return
+        case .success(let list):
+            shortcuts = list
+        }
+
+        alert.messageText = "Add a Shortcut"
+        alert.informativeText = "Clicking the tile runs the shortcut. ⌘-click opens it in Shortcuts."
+        alert.addButton(withTitle: "Add")
+        alert.addButton(withTitle: "Cancel")
+        let popUp = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 280, height: 26), pullsDown: false)
+        // One menu item per shortcut, even when two share a name: `addItems(withTitles:)`
+        // would merge them and shift every index after the repeat.
+        for shortcut in shortcuts {
+            popUp.menu?.addItem(withTitle: shortcut.name, action: nil, keyEquivalent: "")
+        }
+        popUp.selectItem(at: 0)
+        alert.accessoryView = popUp
+
+        guard alert.runModal() == .alertFirstButtonReturn,
+              shortcuts.indices.contains(popUp.indexOfSelectedItem) else { return }
+        store.addItem(DockItem.shortcut(shortcuts[popUp.indexOfSelectedItem]))
     }
 
     /// Normalizes user-typed link text into a URL, prepending `https://` when the text

@@ -78,7 +78,7 @@ struct DockTileView: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(accessibilityLabel)
             .accessibilityValue(accessibilityValue)
-            .accessibilityAddTraits(tile.kind == .separator ? [] : .isButton)
+            .accessibilityAddTraits(tile.kind.isLayoutOnly ? [] : .isButton)
             .accessibilityActions {
                 ForEach(contextActions().filter { !$0.isSeparator }) { action in
                     Button(role: action.isDestructive ? .destructive : nil) {
@@ -115,7 +115,7 @@ struct DockTileView: View {
             let lift = launchLift(at: timeline.date)
             content
                 .opacity(iconOpacity(lift: lift))
-                .frame(width: tileWidth, height: baseSize)
+                .frame(width: tileWidth, height: tileHeight)
                 .scaleEffect(scale, anchor: scaleAnchor)
                 .scaleEffect(isPrimaryPressed && !reduceMotion ? 0.94 : 1,
                              anchor: scaleAnchor)
@@ -145,6 +145,7 @@ struct DockTileView: View {
     private var accessibilityLabel: String {
         switch tile.kind {
         case .separator: return "Separator"
+        case .spacer, .smallSpacer: return "Spacer"
         case .clock: return "Clock"
         case .battery: return "Battery"
         case .systemMonitor: return "System monitor"
@@ -159,6 +160,7 @@ struct DockTileView: View {
     }
 
     private var accessibilityValue: String {
+        if tile.kind == .shortcut { return isLaunching ? "Running" : "" }
         guard tile.kind == .application else { return "" }
         if isLaunching { return "Opening" }
         guard tile.isRunning else { return "" }
@@ -169,7 +171,7 @@ struct DockTileView: View {
     }
 
     private var isActionable: Bool {
-        tile.kind != .separator && tile.kind != .runningApps
+        !tile.kind.isLayoutOnly && tile.kind != .runningApps
     }
 
     @ViewBuilder
@@ -202,8 +204,8 @@ struct DockTileView: View {
 
     // MARK: Hidden and opening apps
 
-    /// Whether to show this tile as opening: the app is launching and the bounce is
-    /// turned on.
+    /// Whether to show this tile as opening: the app is launching (or the shortcut
+    /// is running) and the bounce is turned on.
     private var showsLaunch: Bool {
         isLaunching && preferences.bounceWhileLaunching
     }
@@ -247,11 +249,13 @@ struct DockTileView: View {
     @ViewBuilder
     private var content: some View {
         switch tile.kind {
-        case .separator:
+        case .separator where preferences.showDividerLines:
             Rectangle()
                 .fill(Color.primary.opacity(0.18))
                 .frame(width: edge.isHorizontal ? 1 : baseSize * 0.5,
                        height: edge.isHorizontal ? baseSize * 0.5 : 1)
+        case .separator, .spacer, .smallSpacer:
+            Color.clear
         case .clock:
             ClockWidgetView(preferences: preferences, height: baseSize, edge: edge,
                             allowsZoom: allowsClockZoom)
@@ -294,6 +298,7 @@ struct DockTileView: View {
         case .folder: return "folder.fill"
         case .url: return "globe"
         case .file: return "doc.fill"
+        case .shortcut: return "bolt.fill"
         default: return "app.dashed"
         }
     }
@@ -358,7 +363,7 @@ struct DockTileView: View {
     @ViewBuilder
     private var label: some View {
         if isHovered && preferences.showLabels && !tile.displayName.isEmpty
-            && tile.kind != .separator && tile.kind != .clock {
+            && !tile.kind.isLayoutOnly && tile.kind != .clock {
             Text(tile.displayName)
                 .font(.caption2)
                 .padding(.horizontal, 6).padding(.vertical, 2)
@@ -439,6 +444,12 @@ struct DockTileView: View {
             clockWidthFactor: DockLayout.clockTileWidthFactor(
                 zoom: allowsClockZoom ? CGFloat(preferences.effectiveClockZoom) : 1,
                 face: preferences.clockFace))
+    }
+
+    /// One rule with `DockLayout.tileExtent`, like `tileWidth`: `baseSize`, except a
+    /// spacer's length on a vertical dock.
+    private var tileHeight: CGFloat {
+        DockTileGeometry.frameHeight(kind: tile.kind, baseSize: baseSize, edge: edge)
     }
 
     private var scaleAnchor: UnitPoint {

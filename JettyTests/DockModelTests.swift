@@ -109,4 +109,34 @@ final class DockModelTests: XCTestCase {
         model.setLaunching(false, bundleID: "com.apple.Safari")
         XCTAssertFalse(model.hasLaunchingTiles)
     }
+
+    func testRunningShortcutsShowAsLaunchingByItemID() {
+        let model = DockModel()
+        let itemID = UUID()
+        let shortcut = DockTile(id: "item:\(itemID.uuidString)", kind: .shortcut, displayName: "Backup",
+                                bundleIdentifier: nil, url: nil, itemID: itemID,
+                                isRunning: false, isActive: false, shortcutName: "Backup")
+        XCTAssertFalse(model.isLaunching(shortcut))
+        model.setShortcutRunning(true, itemID: itemID)
+        XCTAssertTrue(model.isLaunching(shortcut))
+        // Another shortcut tile isn't affected.
+        var other = shortcut
+        other.itemID = UUID()
+        XCTAssertFalse(model.isLaunching(other))
+        model.setShortcutRunning(false, itemID: itemID)
+        XCTAssertFalse(model.isLaunching(shortcut))
+        XCTAssertTrue(model.runningShortcutItemIDs.isEmpty)
+    }
+
+    /// A running shortcut's tile bounces too, so the panel makes room for it.
+    func testLaunchRoomWhileAShortcutRuns() {
+        let model = DockModel()
+        let item = DockItem.shortcut(ShortcutsCLI.Shortcut(name: "Backup", identifier: nil))
+        model.rebuild(pinned: [item], running: [], showRunningApps: false)
+        XCTAssertFalse(model.hasLaunchingTiles)
+        model.setShortcutRunning(true, itemID: item.id)
+        XCTAssertTrue(model.hasLaunchingTiles)
+        model.setShortcutRunning(false, itemID: item.id)
+        XCTAssertFalse(model.hasLaunchingTiles)
+    }
 }

@@ -127,17 +127,17 @@ enum DockLayout {
     /// A single tile's size split into the dimension *along* the dock and the one
     /// *across* it, for `edge`.
     ///
-    /// The width itself comes from `DockTileGeometry.frameWidth`, which `DockTileView`
-    /// also calls — so the panel's sizing and the tile's rendering agree by
-    /// construction. This function adds only the axis swap: height is always
-    /// `baseSize`, and which of the two is "along" depends on the edge.
+    /// The width and height come from `DockTileGeometry.frameWidth` and `frameHeight`,
+    /// which `DockTileView` also calls — so the panel's sizing and the tile's
+    /// rendering agree by construction. This function adds only the axis swap:
+    /// which of the two is "along" depends on the edge.
     static func tileExtent(kind: DockItemKind, baseSize: CGFloat, edge: DockEdge,
                            clockWidthFactor: CGFloat = DockItemKind.clock.tileWidthFactor)
         -> (along: CGFloat, across: CGFloat) {
         let frameWidth = DockTileGeometry.frameWidth(kind: kind, baseSize: baseSize,
                                                      edge: edge,
                                                      clockWidthFactor: clockWidthFactor)
-        let frameHeight = baseSize
+        let frameHeight = DockTileGeometry.frameHeight(kind: kind, baseSize: baseSize, edge: edge)
         // Horizontal dock: along-axis is width. Vertical dock: along-axis is height.
         return edge.isHorizontal ? (along: frameWidth, across: frameHeight)
                                  : (along: frameHeight, across: frameWidth)

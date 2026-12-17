@@ -28,6 +28,9 @@ struct DockTile: Identifiable {
     var customIconPath: String?
     /// For `.folder` tiles, how the stack popover presents its contents (MF-2).
     var folderDisplay: FolderStackStyle?
+    /// For `.shortcut` tiles, the shortcut to run (see `DockItem.shortcutName`).
+    var shortcutName: String? = nil
+    var shortcutIdentifier: String? = nil
 
     #if canImport(AppKit)
     /// Resolved lazily by `DockModel`; the pure merge leaves it nil.

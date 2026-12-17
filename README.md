@@ -36,7 +36,10 @@ Zap, and Top Drawer all draw it.
   app search (type to filter, ↑/↓, ⏎) and recents, an inline **calculator**,
   **unit & currency conversion** (`10 km in miles`, `100 usd to eur`), and **power commands** (Sleep,
   Lock Screen, Log Out, Restart, Shut Down, Empty Trash).
-- **Trash tile** — click to open, drop files to delete.
+- **Shortcuts, spacers and dividers.** Pin a shortcut from the Shortcuts app and click
+  it to run it, with no Automation permission. Space tiles out with full or half-size
+  spacers, and hide divider lines if you only want the gap.
+- **Trash tile** — click to open, drop files to delete. Add more than one if you like.
 - **Multi-monitor** aware.
 
 ### Getting the real Dock back

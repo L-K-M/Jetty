@@ -133,7 +133,9 @@ enum DockTileMerge {
                                  // bug — both readers of `folderDisplay` are guarded on
                                  // `kind == .folder` — but the asymmetry is what invites
                                  // one later.
-                                 folderDisplay: isTrash ? nil : item.folderDisplay)
+                                 folderDisplay: isTrash ? nil : item.folderDisplay,
+                                 shortcutName: isTrash ? nil : item.shortcutName,
+                                 shortcutIdentifier: isTrash ? nil : item.shortcutIdentifier)
             slots.append(DockSlot(id: uniqueSlotID(for: item), itemID: item.id,
                                   tiles: [tile], isRunningGroup: false))
         }

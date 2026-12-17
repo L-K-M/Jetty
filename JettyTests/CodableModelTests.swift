@@ -22,6 +22,32 @@ final class CodableModelTests: XCTestCase {
         XCTAssertEqual(decoded, doc)
     }
 
+    func testNewItemKindsRoundTrip() throws {
+        var doc = DockDocument()
+        doc.items = [
+            DockItem.shortcut(.init(name: "Backup", identifier: "0E1E2E3E-1111-4222-8333-944445555666")),
+            DockItem.shortcut(.init(name: "Untracked", identifier: nil)),
+            DockItem(kind: .spacer),
+            DockItem(kind: .smallSpacer),
+        ]
+        let data = try JSONEncoder().encode(doc)
+        let decoded = try JSONDecoder().decode(DockDocument.self, from: data)
+        XCTAssertEqual(decoded, doc)
+        XCTAssertEqual(decoded.items[0].shortcutIdentifier, "0E1E2E3E-1111-4222-8333-944445555666")
+        XCTAssertNil(decoded.items[1].shortcutIdentifier)
+    }
+
+    func testItemsWithoutShortcutFieldsStillDecode() throws {
+        // Every document written before Shortcuts items existed.
+        let json = Data("""
+        { "kind": "url", "displayName": "Docs", "url": "https://example.com" }
+        """.utf8)
+        let item = try JSONDecoder().decode(DockItem.self, from: json)
+        XCTAssertEqual(item.kind, .url)
+        XCTAssertNil(item.shortcutName)
+        XCTAssertNil(item.shortcutIdentifier)
+    }
+
     func testDockDocumentDecodesEmptyObjectToDefaults() throws {
         let decoded = try JSONDecoder().decode(DockDocument.self, from: Data("{}".utf8))
         XCTAssertEqual(decoded.version, DockDocument.currentVersion)

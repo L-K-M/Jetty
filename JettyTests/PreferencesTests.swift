@@ -258,4 +258,12 @@ final class PreferencesTests: XCTestCase {
         a.shiftKeepsDockHidden = false
         XCTAssertFalse(Preferences(defaults: defaults).shiftKeepsDockHidden)
     }
+
+    func testTrashCanShowFullByDefault() {
+        let defaults = freshDefaults()
+        let a = Preferences(defaults: defaults)
+        XCTAssertFalse(a.trashNeverLooksFull)
+        a.trashNeverLooksFull = true
+        XCTAssertTrue(Preferences(defaults: defaults).trashNeverLooksFull)
+    }
 }

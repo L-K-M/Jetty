@@ -252,7 +252,8 @@ final class DockController {
         return (
             reconcile: [p.edge.rawValue, p.alignment.rawValue, String(p.offset),
                         String(p.inset)].joined(separator: "|"),
-            model: [String(p.showRunningApps), p.trashIconStyle.rawValue, p.runningAppsOrder.rawValue,
+            model: [String(p.showRunningApps), p.trashIconStyle.rawValue, String(p.trashNeverLooksFull),
+                    p.runningAppsOrder.rawValue,
                     p.excludedRunningApps.joined(separator: ",")].joined(separator: "|"),
             layout: [String(p.iconSize), String(p.tileSpacing), String(p.magnificationEnabled),
                      String(p.magnification), String(p.autoHide), p.revealTrigger.rawValue,
@@ -271,6 +272,7 @@ final class DockController {
         guard started else { return }
         updateTrashMonitoring()
         model.setTrashIconStyle(preferences.trashIconStyle)
+        model.setTrashShowsFull(!preferences.trashNeverLooksFull)
         model.rebuild(pinned: store.items, running: runningApps.apps,
                       showRunningApps: preferences.showRunningApps,
                       runningFilter: RunningAppsFilter(excludedBundleIDs: Set(preferences.excludedRunningApps),

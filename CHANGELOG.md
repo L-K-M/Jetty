@@ -31,6 +31,8 @@
 - Spring-loaded folders: hold a dragged file over a folder tile and the folder
   opens in Finder, so you can drop the file inside. This follows the
   spring-loading setting in System Settings ▸ Accessibility ▸ Pointer Control.
+- Never show the Trash as full, in Settings ▸ Appearance ▸ Trash, keeps the
+  empty can whatever is in the Trash.
 - Hold Shift while moving the pointer to the edge to keep the dock hidden, for
   example while selecting text near the edge. Turn this off in Settings ▸
   General.

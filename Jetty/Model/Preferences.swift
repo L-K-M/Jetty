@@ -94,6 +94,7 @@ final class Preferences: ObservableObject {
         static let crtIntensity = 0.5
         // Trash tile
         static let trashIconStyle = TrashIconStyle.default
+        static let trashNeverLooksFull = false
         // Clock widget
         static let clockShowDate = true
         static let clockShowSeconds = false
@@ -174,6 +175,7 @@ final class Preferences: ObservableObject {
         static let clockFace = "clockFace"
         static let clockFaceZoom = "clockFaceZoom"
         static let trashIconStyle = "trashIconStyle"
+        static let trashNeverLooksFull = "trashNeverLooksFull"
         /// Legacy pre-face-styles key, read only to migrate old installs.
         static let legacyClockAnalog = "clockAnalog"
         static let systemMonitorStyle = "systemMonitorStyle"
@@ -270,6 +272,8 @@ final class Preferences: ObservableObject {
     @Published var clockFace: ClockFaceStyle { didSet { defaults.set(clockFace.rawValue, forKey: Key.clockFace) } }
     @Published var clockFaceZoom: Double { didSet { defaults.set(clockFaceZoom, forKey: Key.clockFaceZoom) } }
     @Published var trashIconStyle: TrashIconStyle { didSet { defaults.set(trashIconStyle.rawValue, forKey: Key.trashIconStyle) } }
+    /// The Trash tile always shows the empty can, whatever is in the Trash.
+    @Published var trashNeverLooksFull: Bool { didSet { defaults.set(trashNeverLooksFull, forKey: Key.trashNeverLooksFull) } }
     @Published var systemMonitorStyle: SystemMonitorStyle { didSet { defaults.set(systemMonitorStyle.rawValue, forKey: Key.systemMonitorStyle) } }
     @Published var systemMonitorShowNetwork: Bool { didSet { defaults.set(systemMonitorShowNetwork, forKey: Key.systemMonitorShowNetwork) } }
     @Published var jettyMenuSymbol: String { didSet { defaults.set(jettyMenuSymbol, forKey: Key.jettyMenuSymbol) } }
@@ -389,6 +393,7 @@ final class Preferences: ObservableObject {
         }
         clockFaceZoom = Self.clamp(double(Key.clockFaceZoom, d.clockFaceZoom), 1.0, 2.5)
         trashIconStyle = TrashIconStyle(rawValue: string(Key.trashIconStyle, d.trashIconStyle.rawValue)) ?? d.trashIconStyle
+        trashNeverLooksFull = bool(Key.trashNeverLooksFull, d.trashNeverLooksFull)
         systemMonitorStyle = SystemMonitorStyle(rawValue: string(Key.systemMonitorStyle, d.systemMonitorStyle.rawValue)) ?? d.systemMonitorStyle
         systemMonitorShowNetwork = bool(Key.systemMonitorShowNetwork, d.systemMonitorShowNetwork)
         jettyMenuSymbol = string(Key.jettyMenuSymbol, d.jettyMenuSymbol)

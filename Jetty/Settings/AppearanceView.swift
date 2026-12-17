@@ -91,6 +91,7 @@ struct AppearanceView: View {
                 Picker("Icon style", selection: $preferences.trashIconStyle) {
                     ForEach(TrashIconStyle.allCases) { Text($0.displayName).tag($0) }
                 }
+                Toggle("Never show the Trash as full", isOn: $preferences.trashNeverLooksFull)
             }
 
             Section("Presets") {

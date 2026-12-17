@@ -169,6 +169,10 @@ final class DockModel: ObservableObject {
     /// Updates the Trash tile style; the controller calls `rebuild` afterwards.
     func setTrashIconStyle(_ style: TrashIconStyle) { trashIconStyle = style }
 
+    /// Off when the Trash should always look empty (Appearance ▸ Trash).
+    private(set) var trashShowsFull = true
+    func setTrashShowsFull(_ showsFull: Bool) { trashShowsFull = showsFull }
+
     /// Rebuilds `slots`/`tiles` from the current pinned items + running apps and
     /// resolves icons (cached, bounded — BUG-8).
     func rebuild(pinned: [DockItem], running: [RunningAppInfo], showRunningApps: Bool,
@@ -184,7 +188,7 @@ final class DockModel: ObservableObject {
                               // Policy: `.unknown` renders empty — the Trash is empty
                               // most of the time, and a false full cried wolf
                               // constantly in the old code (41d4b62).
-                              t.icon = TrashIconProvider.icon(isFull: trashState == .full, style: trashIconStyle)
+                              t.icon = TrashIconProvider.icon(isFull: trashShowsFull && trashState == .full, style: trashIconStyle)
                           } else {
                               t.icon = icon(for: tile, now: now)
                           }

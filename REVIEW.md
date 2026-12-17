@@ -607,6 +607,8 @@ pairwise matrix unless a full cross-product is required for a release blocker.
   folder tile opens it in Finder after the system delay, not when only passing over;
   never with spring-loading off in System Settings; dropping before the delay still
   pins as before.
+- Never show the Trash as full: the can stays empty with files in the Trash, on every
+  Trash tile and icon style, and fills again when turned off.
 - Hiding: with Shift held, the pointer at the edge and a file drag to the edge don't
   reveal the dock (and a reveal pending during the delay is dropped); off in General,
   Shift no longer matters; a toggle hotkey that includes Shift still reveals. Hide All

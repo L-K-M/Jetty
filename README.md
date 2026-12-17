@@ -23,6 +23,9 @@ Zap, and Top Drawer all draw it.
   **alignment** (leading / center / trailing) × a fine offset and an edge inset, **per
   display**.
 - **Live info tiles** — date/time, weather, and more.
+- **Click actions.** Choose what a click, ⌥-click, ⇧-click, ⌘-click or ⌥⌘-click
+  does to an app (show all windows, reopen as the macOS Dock does, hide, hide the
+  other apps, show in Finder, quit, and more) and what clicks do to a folder.
 - **Make it yours** — rename a pinned item or give it a custom icon (and with
   **[Pict](https://github.com/L-K-M/Pict)** installed, change an *app's* icon
   everywhere — the same icon then shows in [Zap](https://github.com/L-K-M/Zap) and

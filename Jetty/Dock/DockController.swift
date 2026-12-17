@@ -638,22 +638,24 @@ final class DockController {
     }
 
     private func open(_ tile: DockTile) {
-        // A click dismisses any hover-opened folder stack. A folder opens in Finder like
-        // a file — its contents are previewed on hover instead of on click.
-        folderStack.close()
-        // Cmd-click is the "Show in Finder" shortcut, like the system Dock. Prefer
-        // the click event's own flags over polling the hardware state, so a quick
-        // Cmd-tap still counts even if the key is released before this runs.
-        let commandDown = (NSApp.currentEvent?.modifierFlags ?? NSEvent.modifierFlags).contains(.command)
-        if commandDown, let url = showInFinderURL(for: tile) {
-            revealInFinder(url)
-            return
-        }
+        // Prefer the click event's own flags over polling the hardware state, so a
+        // quick ⌘-tap still counts even if the key is released before this runs.
+        let modifiers = Self.clickModifiers(NSApp.currentEvent?.modifierFlags ?? NSEvent.modifierFlags)
+        // A click dismisses any hover-opened folder stack, except on a folder tile,
+        // whose own click action decides about its stack.
+        if tile.kind != .folder { folderStack.close() }
         switch tile.kind {
         case .application:
-            openApplication(tile)
-        case .file, .folder, .url:
-            if let url = liveURL(for: tile) { NSWorkspace.shared.open(url) }
+            performAppClick(preferences[keyPath: AppClickSlot(modifiers).preference], on: tile)
+        case .folder:
+            performFolderClick(preferences[keyPath: FolderClickSlot(modifiers).preference], on: tile)
+        case .file, .url:
+            // ⌘-click is the "Show in Finder" shortcut, like the system Dock.
+            if modifiers.contains(.command), let url = showInFinderURL(for: tile) {
+                revealInFinder(url)
+                return
+            }
+            openItem(tile)
         case .trash:
             AppLauncher.openTrash()
         case .clock:
@@ -693,21 +695,86 @@ final class DockController {
         // auto-hide pointer-tracking takes over. Hiding on launch felt abrupt.
     }
 
-    private func openApplication(_ tile: DockTile) {
-        let appURL = liveURL(for: tile) ?? tile.bundleIdentifier.flatMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }
-        if let appURL {
+    /// The modifiers that choose a click's action, from AppKit's flags.
+    private static func clickModifiers(_ flags: NSEvent.ModifierFlags) -> ClickModifiers {
+        var modifiers: ClickModifiers = []
+        if flags.contains(.option) { modifiers.insert(.option) }
+        if flags.contains(.shift) { modifiers.insert(.shift) }
+        if flags.contains(.command) { modifiers.insert(.command) }
+        return modifiers
+    }
+
+    /// Runs an app tile's click action (General ▸ App Clicks) against the app's
+    /// current state. A bundle-less running app (no bundle id or app URL) is found
+    /// by its PID (ISSUE-1).
+    private func performAppClick(_ action: AppClickAction, on tile: DockTile) {
+        let running = runningApplication(for: tile)
+        let plan = action.plan(isRunning: running != nil, isHidden: running?.isHidden ?? false)
+        // The dock panel never activates Jetty Prime, so this is still the app the
+        // user was in when they clicked.
+        let previous = NSWorkspace.shared.frontmostApplication
+        let appURL = self.appURL(for: tile)
+        if plan.bringsAppForward, let appURL {
             let name = tile.displayName.isEmpty ? appURL.deletingPathExtension().lastPathComponent : tile.displayName
             RecentAppsStore.shared.record(name: name, bundleID: tile.bundleIdentifier, url: appURL)
         }
-        if let bundleID = tile.bundleIdentifier,
-           let running = runningApps.runningApplication(bundleIdentifier: bundleID) {
-            AppLauncher.activate(running)
-        } else if let appURL {
-            AppLauncher.launchApplication(at: appURL)
-        } else if let pid = tile.pid, let running = runningApps.runningApplication(pid: pid) {
-            // Bundle-less running app (no bundle id or app URL) → activate by PID (ISSUE-1).
-            AppLauncher.activate(running)
+
+        switch plan.primary {
+        case .launch:
+            if let appURL { AppLauncher.launchApplication(at: appURL) }
+        case .activate(let allWindows):
+            if let running { AppLauncher.activate(running, allWindows: allWindows) }
+        case .reopen(let allWindows):
+            if let running { AppLauncher.reopen(running, allWindows: allWindows) }
+        case .hide:
+            if let running { AppLauncher.hide(running) }
+        case .quit:
+            if let running { AppLauncher.quit(running) }
+        case .showInFinder:
+            if let url = showInFinderURL(for: tile) { revealInFinder(url) }
+        case .nothing:
+            break
         }
+
+        switch plan.hiding {
+        case .none:
+            break
+        case .previous:
+            if let previous { AppLauncher.hidePrevious(previous, keeping: running) }
+        case .others:
+            AppLauncher.hideOtherApplications(keeping: running)
+        }
+    }
+
+    /// The app bundle a tile opens: its live (bookmark-resolved) URL, else the one
+    /// Launch Services has for its bundle id.
+    private func appURL(for tile: DockTile) -> URL? {
+        liveURL(for: tile) ?? tile.bundleIdentifier.flatMap {
+            NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0)
+        }
+    }
+
+    /// Runs a folder tile's click action (General ▸ Folder Clicks).
+    private func performFolderClick(_ action: FolderClickAction, on tile: DockTile) {
+        switch action {
+        case .openInFinder:
+            folderStack.close()
+            openItem(tile)
+        case .showInFinder:
+            folderStack.close()
+            if let url = showInFinderURL(for: tile) { revealInFinder(url) }
+        case .showContents:
+            // Keeps a stack that pointing at the folder already opened, rather than
+            // rebuilding it.
+            presentFolderStack(for: tile)
+        case .nothing:
+            break
+        }
+    }
+
+    /// Opens a file, folder or link tile's target in Finder or its default app.
+    private func openItem(_ tile: DockTile) {
+        if let url = liveURL(for: tile) { NSWorkspace.shared.open(url) }
     }
 
     /// Shows the folder-stack contents popover for a folder tile (on hover, or from the
@@ -792,7 +859,9 @@ final class DockController {
                 actions.append(forceQuitAction(for: running, name: tile.displayName))
                 actions.append(.separator)
             } else {
-                actions.append(DockContextAction(title: "Open") { [weak self] in self?.openApplication(tile) })
+                actions.append(DockContextAction(title: "Open") { [weak self] in
+                    self?.performAppClick(.showAllWindows, on: tile)
+                })
             }
             if let itemID = tile.itemID {
                 actions.append(DockContextAction(title: "Remove from Dock", isDestructive: true) { [weak self] in
@@ -812,7 +881,10 @@ final class DockController {
                 })
             }
         case .file, .folder, .url:
-            actions.append(DockContextAction(title: tile.kind == .folder ? "Open in Finder" : "Open") { [weak self] in self?.open(tile) })
+            // Not `open(tile)`: a folder's click action may be set to something else.
+            actions.append(DockContextAction(title: tile.kind == .folder ? "Open in Finder" : "Open") { [weak self] in
+                self?.openItem(tile)
+            })
             if tile.kind == .folder {
                 actions.append(DockContextAction(title: "Show Contents") { [weak self] in self?.presentFolderStack(for: tile) })
             }

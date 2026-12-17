@@ -365,8 +365,8 @@ computed by `DockModel` from `DockDocument` + `RunningAppsModel`. Running apps s
 
 | Action | Result | API (permission) |
 |---|---|---|
-| Click an app tile | Launch if not running; else activate (bring forward) | `NSWorkspace.open` / `NSRunningApplication.activate` (none) |
-| Click a file/folder/url tile | Open it in Finder / the default app (a folder opens in Finder; its contents preview on hover) | `NSWorkspace.open` (none) |
+| Click an app tile | The action set for that click, ⌥-, ⇧-, ⌘- or ⌥⌘-click (General ▸ App Clicks): show all or front windows, reopen, hide, hide previous/others, show in Finder, quit. A closed app launches, except for Show in Finder and Quit | `NSRunningApplication.activate`/`hide` / `NSWorkspace.openApplication` (reopen) (none) |
+| Click a file/folder/url tile | Open it in Finder / the default app. A folder runs the action set for that click, ⇧- or ⌘-click (General ▸ Folder Clicks): open, show in Finder, show contents, nothing; its contents also preview on hover | `NSWorkspace.open` (none) |
 | Drag a file onto an app tile | Open the file *with* that app | `NSWorkspace.open(_:withApplicationAt:)` (none) |
 | Drag a file/app/url into the dock | Pin it as a new item | bookmark capture (none) |
 | Right-click an app tile | Edge-aware synthesized menu: Show, Hide, Quit, Force Quit, Keep in Dock, Show in Finder | `NSRunningApplication`/`NSWorkspace` (none) |

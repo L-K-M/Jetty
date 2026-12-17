@@ -67,6 +67,16 @@ final class Preferences: ObservableObject {
         static let showRunningApps = true
         static let manageSystemDock = true
         static let animationMs = 140.0
+        // Clicks. Plain, ⇧ and ⌘ keep Jetty's original behaviour; ⌥ and ⌥⌘
+        // follow the macOS Dock.
+        static let appClickAction = AppClickAction.showAllWindows
+        static let appOptionClickAction = AppClickAction.hidePrevious
+        static let appShiftClickAction = AppClickAction.showAllWindows
+        static let appCommandClickAction = AppClickAction.showInFinder
+        static let appOptionCommandClickAction = AppClickAction.hideOthers
+        static let folderClickAction = FolderClickAction.openInFinder
+        static let folderShiftClickAction = FolderClickAction.showContents
+        static let folderCommandClickAction = FolderClickAction.showInFinder
         // Decorations / CRT (Zap-style retro flourishes)
         static let decorationStyle = DecorationStyle.none
         static let decorationPosition = DecorationPosition.topTrailing
@@ -129,6 +139,14 @@ final class Preferences: ObservableObject {
         static let showRunningApps = "showRunningApps"
         static let manageSystemDock = "manageSystemDock"
         static let animationMs = "animationMs"
+        static let appClickAction = "appClickAction"
+        static let appOptionClickAction = "appOptionClickAction"
+        static let appShiftClickAction = "appShiftClickAction"
+        static let appCommandClickAction = "appCommandClickAction"
+        static let appOptionCommandClickAction = "appOptionCommandClickAction"
+        static let folderClickAction = "folderClickAction"
+        static let folderShiftClickAction = "folderShiftClickAction"
+        static let folderCommandClickAction = "folderCommandClickAction"
         static let decorationStyle = "decorationStyle"
         static let decorationPosition = "decorationPosition"
         static let decorationOpacity = "decorationOpacity"
@@ -196,6 +214,19 @@ final class Preferences: ObservableObject {
     @Published var showRunningApps: Bool { didSet { defaults.set(showRunningApps, forKey: Key.showRunningApps) } }
     @Published var manageSystemDock: Bool { didSet { defaults.set(manageSystemDock, forKey: Key.manageSystemDock) } }
     @Published var animationMs: Double { didSet { defaults.set(animationMs, forKey: Key.animationMs) } }
+
+    // MARK: Clicks
+    // One action per click slot; `AppClickSlot.preference` and
+    // `FolderClickSlot.preference` map each slot to its property.
+
+    @Published var appClickAction: AppClickAction { didSet { defaults.set(appClickAction.rawValue, forKey: Key.appClickAction) } }
+    @Published var appOptionClickAction: AppClickAction { didSet { defaults.set(appOptionClickAction.rawValue, forKey: Key.appOptionClickAction) } }
+    @Published var appShiftClickAction: AppClickAction { didSet { defaults.set(appShiftClickAction.rawValue, forKey: Key.appShiftClickAction) } }
+    @Published var appCommandClickAction: AppClickAction { didSet { defaults.set(appCommandClickAction.rawValue, forKey: Key.appCommandClickAction) } }
+    @Published var appOptionCommandClickAction: AppClickAction { didSet { defaults.set(appOptionCommandClickAction.rawValue, forKey: Key.appOptionCommandClickAction) } }
+    @Published var folderClickAction: FolderClickAction { didSet { defaults.set(folderClickAction.rawValue, forKey: Key.folderClickAction) } }
+    @Published var folderShiftClickAction: FolderClickAction { didSet { defaults.set(folderShiftClickAction.rawValue, forKey: Key.folderShiftClickAction) } }
+    @Published var folderCommandClickAction: FolderClickAction { didSet { defaults.set(folderCommandClickAction.rawValue, forKey: Key.folderCommandClickAction) } }
 
     // MARK: Decorations / CRT
 
@@ -298,6 +329,15 @@ final class Preferences: ObservableObject {
         showRunningApps = bool(Key.showRunningApps, d.showRunningApps)
         manageSystemDock = bool(Key.manageSystemDock, d.manageSystemDock)
         animationMs = Self.clamp(double(Key.animationMs, d.animationMs), 0, 600)
+
+        appClickAction = AppClickAction(rawValue: string(Key.appClickAction, d.appClickAction.rawValue)) ?? d.appClickAction
+        appOptionClickAction = AppClickAction(rawValue: string(Key.appOptionClickAction, d.appOptionClickAction.rawValue)) ?? d.appOptionClickAction
+        appShiftClickAction = AppClickAction(rawValue: string(Key.appShiftClickAction, d.appShiftClickAction.rawValue)) ?? d.appShiftClickAction
+        appCommandClickAction = AppClickAction(rawValue: string(Key.appCommandClickAction, d.appCommandClickAction.rawValue)) ?? d.appCommandClickAction
+        appOptionCommandClickAction = AppClickAction(rawValue: string(Key.appOptionCommandClickAction, d.appOptionCommandClickAction.rawValue)) ?? d.appOptionCommandClickAction
+        folderClickAction = FolderClickAction(rawValue: string(Key.folderClickAction, d.folderClickAction.rawValue)) ?? d.folderClickAction
+        folderShiftClickAction = FolderClickAction(rawValue: string(Key.folderShiftClickAction, d.folderShiftClickAction.rawValue)) ?? d.folderShiftClickAction
+        folderCommandClickAction = FolderClickAction(rawValue: string(Key.folderCommandClickAction, d.folderCommandClickAction.rawValue)) ?? d.folderCommandClickAction
 
         decorationStyle = DecorationStyle(rawValue: string(Key.decorationStyle, d.decorationStyle.rawValue)) ?? d.decorationStyle
         decorationPosition = DecorationPosition(rawValue: string(Key.decorationPosition, d.decorationPosition.rawValue)) ?? d.decorationPosition
@@ -483,5 +523,31 @@ final class Preferences: ObservableObject {
     /// preset with a malformed hex can't silently paint the dock transparent (M28).
     static func validHex(_ hex: String, fallback: String) -> String {
         RGBA8(hex: hex) != nil ? hex : fallback
+    }
+}
+
+// MARK: - Click slots
+
+extension AppClickSlot {
+    /// The preference that holds this slot's action.
+    var preference: ReferenceWritableKeyPath<Preferences, AppClickAction> {
+        switch self {
+        case .click: return \Preferences.appClickAction
+        case .optionClick: return \Preferences.appOptionClickAction
+        case .shiftClick: return \Preferences.appShiftClickAction
+        case .commandClick: return \Preferences.appCommandClickAction
+        case .optionCommandClick: return \Preferences.appOptionCommandClickAction
+        }
+    }
+}
+
+extension FolderClickSlot {
+    /// The preference that holds this slot's action.
+    var preference: ReferenceWritableKeyPath<Preferences, FolderClickAction> {
+        switch self {
+        case .click: return \Preferences.folderClickAction
+        case .shiftClick: return \Preferences.folderShiftClickAction
+        case .commandClick: return \Preferences.folderCommandClickAction
+        }
     }
 }

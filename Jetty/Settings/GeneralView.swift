@@ -83,6 +83,26 @@ struct GeneralView: View {
                 Toggle("Show running apps that aren't pinned", isOn: $preferences.showRunningApps)
             }
 
+            Section("App Clicks") {
+                ForEach(AppClickSlot.allCases) { slot in
+                    Picker(slot.label, selection: $preferences[dynamicMember: slot.preference]) {
+                        ForEach(AppClickAction.allCases) { Text($0.label).tag($0) }
+                    }
+                }
+                Text("Reopen works like a click in the macOS Dock: an app with no open windows opens one. If an app isn't running, every action except Show in Finder and Quit opens it.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+
+            Section("Folder Clicks") {
+                ForEach(FolderClickSlot.allCases) { slot in
+                    Picker(slot.label, selection: $preferences[dynamicMember: slot.preference]) {
+                        ForEach(FolderClickAction.allCases) { Text($0.label).tag($0) }
+                    }
+                }
+                Text("Pointing at a folder shows its contents, whatever a click does.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+
             Section("Shortcuts") {
                 hotkeyRow("Toggle the dock", binding: $preferences.toggleHotkey)
                 hotkeyRow("Open the Jetty Menu", binding: $preferences.menuHotkey)

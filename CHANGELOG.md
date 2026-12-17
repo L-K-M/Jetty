@@ -5,6 +5,14 @@
 - Renamed to Jetty Prime to set it apart from Jetty Pro, an unrelated app. The
   app file is still Jetty.app, so your dock layout and settings carry over and
   updates arrive as before.
+- Choose what clicks do in Settings ▸ General. Apps have their own action for
+  click, ⌥-click, ⇧-click, ⌘-click and ⌥⌘-click: show all windows or only the
+  front one, reopen (an app with no open windows opens one, as in the macOS
+  Dock), hide, hide the previous app or all other apps, show in Finder, or quit.
+  Folders have click, ⇧-click and ⌘-click: open in Finder, show in Finder, show
+  contents, or do nothing. Plain and ⌘ clicks work as before. New: ⌥-click
+  hides the app you were in and ⌥⌘-click hides all other apps, as in the macOS
+  Dock, and ⇧-click on a folder shows its contents.
 - Theme import also reads Invoque themes, and reads Zap themes through Livery
   0.2.0's shared theme reader. A Zap theme with a wrong-typed field, or one
   carrying only less common Zap keys, now imports instead of failing. A Zap or

@@ -576,6 +576,11 @@ pairwise matrix unless a full cross-product is required for a release blocker.
   and Differentiate Without Color.
 - Window names/thumbnails with no permission and each permission independently granted;
   minimized windows; rapid hover; and close during capture.
+- Click actions: every app action for click, ⌥, ⇧, ⌘ and ⌥⌘ on an app that is
+  frontmost, in the background, hidden, minimized-only and not running. Reopen on an
+  app with no windows (Finder, Safari) opens one; Hide Previous and Hide Others never
+  hide the dock or Settings. Every folder action, including Show Contents over a
+  stack that pointing already opened.
 - Signed release: mount the DMG, inspect contents, verify Team ID, entitlements,
   notarization, and quarantine; update; normal quit restore; force-termination recovery.
 - Jetty Prime naming (display name only; the bundle is still Jetty.app): About, both

@@ -234,7 +234,8 @@ feature: two tiles pointing at one app are allowed to differ.
   `MagnificationCurve`, `ClockFormatter`, `AppSearch`, `PowerCommand` mapping,
   `ExpressionEvaluator`, `UnitConverter`, `CurrencyService`, `MenuCommand`,
   `FolderStack`, `SystemStats`/`WeatherService`, `NowPlayingService.parse`,
-  `HotkeyBinding`, Codable + forward-compat, `Preferences` clamping and the
+  `HotkeyBinding`, the click slots and `AppClickAction` plans, Codable +
+  forward-compat, `Preferences` clamping and the
   `AppearancePreset` round-trip. The shared packages test their own code.
 - `AppDelegate.applicationDidFinishLaunching` is guarded by `isRunningTests`, so the
   test host doesn't spin up panels or hide the Dock.

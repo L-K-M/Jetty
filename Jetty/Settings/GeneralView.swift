@@ -1,4 +1,6 @@
 import SwiftUI
+import AppKit
+import UniformTypeIdentifiers
 import KeycapKit
 
 /// General settings: launch at login, system-Dock management, positioning, and the
@@ -10,13 +12,20 @@ struct GeneralView: View {
 
     var body: some View {
         Form {
-            Section("Startup") {
+            Section("App") {
                 Toggle("Launch Jetty Prime at login", isOn: $preferences.launchAtLogin)
+                Toggle("Show Jetty Prime's icon in the Dock", isOn: $preferences.showDockIcon)
+                Text("Jetty Prime then also shows in the app switcher (⌘-Tab) and among your dock's running apps, and has a menu bar while it's active. Click its icon to open Settings. Off, it stays a menu bar app.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
 
             Section("System Dock") {
                 Toggle("Hide the macOS Dock while Jetty Prime runs", isOn: $preferences.manageSystemDock)
                 Text("Jetty Prime can't remove Apple's Dock (no app can), so it hides it with auto-hide and a long reveal delay. Mission Control and minimize keep working. Use Restore if anything looks off.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Toggle("Reserve space for the dock", isOn: $preferences.reserveSpace)
+                    .disabled(!preferences.manageSystemDock)
+                Text("Windows then stay clear of the dock on your main display, as they do of the macOS Dock, and the dock stays shown. macOS doesn't let apps reserve space, so Jetty Prime shows the macOS Dock on the same edge, sized like your icons, and covers it. This works with the dock at the bottom, left or right, not at the top. Restore puts back your Dock's own position and size.")
                     .font(.caption).foregroundStyle(.secondary)
                 Button("Restore System Dock") {
                     // Clear the management preference *first* (matching the menu-bar item) —
@@ -55,6 +64,11 @@ struct GeneralView: View {
                     ForEach(RevealTrigger.allCases) { Text($0.label).tag($0) }
                 }
                 .disabled(!preferences.autoHide)
+                Toggle("Hold Shift to keep the dock hidden at the edge", isOn: $preferences.shiftKeepsDockHidden)
+                    .disabled(!preferences.autoHide || !preferences.revealTrigger.allowsEdgeHover)
+                Toggle("Hide the dock during Game Mode", isOn: $preferences.hideDuringGameMode)
+                Text("macOS doesn't tell apps when Game Mode is on, so Jetty Prime hides the dock while a game fills a display, which is when macOS turns Game Mode on. The toggle shortcut still shows it.")
+                    .font(.caption).foregroundStyle(.secondary)
                 HStack {
                     Text("Reveal delay")
                     Slider(value: $preferences.revealDelayMs, in: 0...600)
@@ -81,6 +95,41 @@ struct GeneralView: View {
                 // Not gated on autoHide: the animation also drives the hotkey dock
                 // toggle, which works with auto-hide off (FAB-U4).
                 Toggle("Show running apps that aren't pinned", isOn: $preferences.showRunningApps)
+                Picker("Order of running apps", selection: $preferences.runningAppsOrder) {
+                    ForEach(RunningAppsOrder.allCases) { Text($0.label).tag($0) }
+                }
+                .disabled(!preferences.showRunningApps)
+                ForEach(preferences.excludedRunningApps, id: \.self) { bundleID in
+                    HStack {
+                        Text("Never shown: \(Self.appName(forBundleID: bundleID))")
+                        Spacer()
+                        Button("Show Again") { preferences.excludedRunningApps.removeAll { $0 == bundleID } }
+                    }
+                }
+                Button("Never Show an App While It Runs…") { excludeApps() }
+                    .disabled(!preferences.showRunningApps)
+                Text("You can also right-click a running app's tile and choose Don’t Show When Running. Apps you pin always show.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+
+            Section("App Clicks") {
+                ForEach(AppClickSlot.allCases) { slot in
+                    Picker(slot.label, selection: $preferences[dynamicMember: slot.preference]) {
+                        ForEach(AppClickAction.allCases) { Text($0.label).tag($0) }
+                    }
+                }
+                Text("Reopen works like a click in the macOS Dock: an app with no open windows opens one. If an app isn't running, every action except Show in Finder and Quit opens it.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+
+            Section("Folder Clicks") {
+                ForEach(FolderClickSlot.allCases) { slot in
+                    Picker(slot.label, selection: $preferences[dynamicMember: slot.preference]) {
+                        ForEach(FolderClickAction.allCases) { Text($0.label).tag($0) }
+                    }
+                }
+                Text("Pointing at a folder shows its contents, whatever a click does.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
 
             Section("Shortcuts") {
@@ -91,6 +140,28 @@ struct GeneralView: View {
             }
         }
         .formStyle(.grouped)
+    }
+
+    /// Picks apps that never get a tile just for running.
+    private func excludeApps() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.application]
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        panel.allowsMultipleSelection = true
+        panel.prompt = "Never Show"
+        guard panel.runModal() == .OK else { return }
+        for url in panel.urls {
+            guard let bundleID = Bundle(url: url)?.bundleIdentifier,
+                  !preferences.excludedRunningApps.contains(bundleID) else { continue }
+            preferences.excludedRunningApps.append(bundleID)
+        }
+    }
+
+    /// The app's name as Finder shows it, or its bundle id when it isn't installed.
+    private static func appName(forBundleID bundleID: String) -> String {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return bundleID }
+        let name = FileManager.default.displayName(atPath: url.path)
+        return name.hasSuffix(".app") ? String(name.dropLast(4)) : name
     }
 
     @ViewBuilder

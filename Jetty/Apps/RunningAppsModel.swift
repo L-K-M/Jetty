@@ -8,6 +8,12 @@ final class RunningAppsModel: ObservableObject {
 
     @Published private(set) var apps: [RunningAppInfo] = []
 
+    /// Lists Jetty Prime itself, which happens only while **Show Dock icon** is on.
+    /// Otherwise it's left out, including while Settings briefly makes it `.regular`.
+    var includesOwnApp = false {
+        didSet { if includesOwnApp != oldValue { refresh() } }
+    }
+
     private let workspace: NSWorkspace
     private var observers: [NSObjectProtocol] = []
 
@@ -44,11 +50,17 @@ final class RunningAppsModel: ObservableObject {
     private var indexByPID: [pid_t: NSRunningApplication] = [:]
 
     /// Rebuilds the snapshot from `runningApplications`, keeping only `.regular`
-    /// (Dock-worthy) apps and excluding Jetty itself.
+    /// (Dock-worthy) apps. Jetty itself is listed only with `includesOwnApp`, whatever
+    /// its policy reads at that moment (a policy switch can land after this runs).
     func refresh() {
         let ownBundleID = Bundle.main.bundleIdentifier
-        let regular = workspace.runningApplications
-            .filter { $0.activationPolicy == .regular && $0.bundleIdentifier != ownBundleID }
+        let includesOwnApp = self.includesOwnApp
+        let regular = workspace.runningApplications.filter { app in
+            if let ownBundleID, app.bundleIdentifier == ownBundleID {
+                return includesOwnApp && app.processIdentifier == ProcessInfo.processInfo.processIdentifier
+            }
+            return app.activationPolicy == .regular
+        }
         // Dedup by bundle id: macOS can list two `.regular` instances of one app (a
         // relaunch/activation race, a bundle that spawns a second regular process). Two
         // infos with the same bundle id would mint two tiles with the same `DockTile.id`,
@@ -73,15 +85,16 @@ final class RunningAppsModel: ObservableObject {
                                            name: app.localizedName ?? "App",
                                            isActive: app.isActive,
                                            pid: app.processIdentifier,
-                                           launchDate: app.launchDate))
+                                           launchDate: app.launchDate,
+                                           isHidden: app.isHidden))
         }
         indexByBundle = index
         indexByPID = pidIndex
-        // Equality gate (F-P4): `didHide`/`didUnhide` can't change the snapshot
-        // (`RunningAppInfo` carries no hidden flag), so skip the publish when nothing
-        // changed and spare downstream a full rebuild + relayout. `RunningAppInfo`'s
-        // synthesized `==` compares every stored field (bundleIdentifier, name,
-        // isActive, pid, launchDate), so activate/deactivate and relaunches propagate.
+        // Equality gate (F-P4): skip the publish when nothing changed and spare
+        // downstream a full rebuild + relayout. `RunningAppInfo`'s synthesized `==`
+        // compares every stored field (bundleIdentifier, name, isActive, pid,
+        // launchDate, isHidden), so activate/deactivate, hide/unhide and relaunches
+        // propagate.
         if snapshot != apps { apps = snapshot }
     }
 

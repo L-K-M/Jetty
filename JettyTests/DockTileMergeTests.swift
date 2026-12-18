@@ -12,6 +12,61 @@ final class DockTileMergeTests: XCTestCase {
         DockItem(kind: .application, displayName: "Finder", bundleIdentifier: "com.apple.finder")
     }
 
+    private func window(_ id: UInt32, title: String = "Report.pages", app: String = "Pages") -> MinimizedWindowInfo {
+        MinimizedWindowInfo(windowID: id, pid: 42, bundleIdentifier: "com.apple.iWork.Pages",
+                            appName: app, title: title)
+    }
+
+    func testMinimizedWindowsComeBeforeATrailingTrash() {
+        let pinned = [finderItem(), DockItem(kind: .trash, displayName: "Trash")]
+        let slots = DockTileMerge.makeSlots(pinned: pinned, running: [], showRunningApps: true,
+                                            minimizedWindows: [window(7), window(9, title: "")],
+                                            isTrashURL: { _ in false })
+        XCTAssertEqual(slots.map { $0.tiles.first?.kind }, [.application, .minimizedWindow, .minimizedWindow, .trash])
+        let first = slots[1].tiles[0]
+        XCTAssertEqual(first.id, "window:7")
+        XCTAssertEqual(first.windowID, 7)
+        XCTAssertEqual(first.pid, 42)
+        XCTAssertEqual(first.displayName, "Report.pages")
+        XCTAssertEqual(slots[2].tiles[0].displayName, "Pages", "an untitled window shows its app's name")
+        XCTAssertFalse(slots[1].isReorderable)
+    }
+
+    func testMinimizedWindowsGoLastWithoutATrailingTrash() {
+        let pinned = [DockItem(kind: .trash, displayName: "Trash"), finderItem()]
+        let tiles = DockTileMerge.makeTiles(pinned: pinned, running: [], showRunningApps: true,
+                                            minimizedWindows: [window(7)], isTrashURL: { _ in false })
+        XCTAssertEqual(tiles.map(\.kind), [.trash, .application, .minimizedWindow])
+    }
+
+    func testARepeatedMinimizedWindowShowsOnce() {
+        let tiles = DockTileMerge.makeTiles(pinned: [], running: [], showRunningApps: true,
+                                            minimizedWindows: [window(7), window(7)], isTrashURL: { _ in false })
+        XCTAssertEqual(tiles.map(\.id), ["window:7"])
+    }
+
+    func testHandoffComesBeforeMinimizedWindowsAndATrailingTrash() {
+        let pinned = [finderItem(), DockItem(kind: .trash, displayName: "Trash")]
+        let handoff = HandoffItemInfo(title: "Safari", bundleIdentifier: "com.apple.Safari")
+        let slots = DockTileMerge.makeSlots(pinned: pinned, running: [], showRunningApps: false,
+                                            minimizedWindows: [window(7)], handoffItems: [handoff],
+                                            isTrashURL: { _ in false })
+        XCTAssertEqual(slots.map { $0.tiles.first?.kind }, [.application, .handoff, .minimizedWindow, .trash])
+        let tile = slots[1].tiles[0]
+        XCTAssertEqual(tile.id, "handoff:com.apple.Safari:Safari")
+        XCTAssertEqual(tile.displayName, "Safari")
+        XCTAssertEqual(tile.bundleIdentifier, "com.apple.Safari")
+        XCTAssertNil(tile.itemID)
+        XCTAssertFalse(slots[1].isReorderable)
+    }
+
+    func testARepeatedHandoffItemShowsOnce() {
+        let handoff = HandoffItemInfo(title: "Notes", bundleIdentifier: nil)
+        let tiles = DockTileMerge.makeTiles(pinned: [], running: [], showRunningApps: true,
+                                            handoffItems: [handoff, handoff], isTrashURL: { _ in false })
+        XCTAssertEqual(tiles.map(\.id), ["handoff::Notes"])
+    }
+
     func testRunningAppMergesIntoPinnedTile() {
         let pinned = [finderItem()]
         let running = [RunningAppInfo(bundleIdentifier: "com.apple.finder", name: "Finder", isActive: true, pid: 1)]
@@ -281,5 +336,68 @@ final class DockTileMergeTests: XCTestCase {
         // Only a bundle-less process falls back to the pid, which cannot collide.
         let anonymous = RunningAppInfo(bundleIdentifier: nil, name: "helper", isActive: false, pid: 7)
         XCTAssertEqual(anonymous.id, "pid:7")
+    }
+
+    func testHiddenStateCarriesIntoPinnedAndRunningOnlyTiles() {
+        let mail = DockItem(kind: .application, displayName: "Mail", bundleIdentifier: "com.apple.mail")
+        let running = [
+            RunningAppInfo(bundleIdentifier: "com.apple.finder", name: "Finder", isActive: false, pid: 1, isHidden: true),
+            RunningAppInfo(bundleIdentifier: "com.apple.Safari", name: "Safari", isActive: false, pid: 2, isHidden: true),
+            RunningAppInfo(bundleIdentifier: "com.apple.Notes", name: "Notes", isActive: true, pid: 3),
+        ]
+        let tiles = DockTileMerge.makeTiles(pinned: [finderItem(), mail], running: running, showRunningApps: true)
+        XCTAssertEqual(tiles.map(\.id), ["app:com.apple.finder", "app:com.apple.mail",
+                                         "app:com.apple.Safari", "app:com.apple.Notes"])
+        // Pinned and hidden, pinned and not running, running-only hidden, running-only shown.
+        XCTAssertEqual(tiles.map(\.isHidden), [true, false, true, false])
+    }
+
+    func testEachTrashItemBecomesItsOwnTile() {
+        let first = DockItem(kind: .trash, displayName: "Trash")
+        let second = DockItem(kind: .trash, displayName: "Bin")
+        let tiles = DockTileMerge.makeTiles(pinned: [first, second], running: [], showRunningApps: false,
+                                            isTrashURL: { _ in false })
+        XCTAssertEqual(tiles.map(\.kind), [.trash, .trash])
+        XCTAssertEqual(tiles.map(\.itemID), [first.id, second.id])
+        XCTAssertEqual(Set(tiles.map(\.id)).count, 2, "two Trash tiles need two ids")
+        XCTAssertEqual(tiles.map(\.displayName), ["Trash", "Bin"])
+    }
+
+    func testShortcutTilesCarryTheirShortcut() {
+        let shortcut = DockItem.shortcut(.init(name: "Backup", identifier: "0E1E2E3E-1111-4222-8333-944445555666"))
+        let tiles = DockTileMerge.makeTiles(pinned: [shortcut, DockItem(kind: .spacer)], running: [],
+                                            showRunningApps: false, isTrashURL: { _ in false })
+        XCTAssertEqual(tiles.map(\.kind), [.shortcut, .spacer])
+        XCTAssertEqual(tiles[0].displayName, "Backup")
+        XCTAssertEqual(tiles[0].shortcutName, "Backup")
+        XCTAssertEqual(tiles[0].shortcutIdentifier, "0E1E2E3E-1111-4222-8333-944445555666")
+        XCTAssertNil(tiles[1].shortcutName)
+    }
+
+    /// The exclude list only removes running-only tiles: an excluded app that is pinned
+    /// keeps its tile and its running dot.
+    func testExcludedRunningAppsOnlyLoseTheirRunningOnlyTile() {
+        let pinned = [finderItem()]
+        let running = [
+            RunningAppInfo(bundleIdentifier: "com.apple.finder", name: "Finder", isActive: false, pid: 1),
+            RunningAppInfo(bundleIdentifier: "com.apple.Safari", name: "Safari", isActive: true, pid: 2),
+            RunningAppInfo(bundleIdentifier: "com.apple.mail", name: "Mail", isActive: false, pid: 3),
+        ]
+        let filter = RunningAppsFilter(excludedBundleIDs: ["com.apple.finder", "com.apple.Safari"], order: .launched)
+        let tiles = DockTileMerge.makeTiles(pinned: pinned, running: running, showRunningApps: true,
+                                            runningFilter: filter, isTrashURL: { _ in false })
+        XCTAssertEqual(tiles.map(\.id), ["app:com.apple.finder", "app:com.apple.mail"])
+        XCTAssertTrue(tiles[0].isRunning)
+    }
+
+    func testRunningOnlyAppsFollowTheChosenOrder() {
+        let running = [
+            RunningAppInfo(bundleIdentifier: "com.apple.Safari", name: "Safari", isActive: false, pid: 2),
+            RunningAppInfo(bundleIdentifier: "com.apple.mail", name: "Mail", isActive: false, pid: 3),
+        ]
+        let tiles = DockTileMerge.makeTiles(pinned: [], running: running, showRunningApps: true,
+                                            runningFilter: RunningAppsFilter(order: .name),
+                                            isTrashURL: { _ in false })
+        XCTAssertEqual(tiles.map(\.displayName), ["Mail", "Safari"])
     }
 }

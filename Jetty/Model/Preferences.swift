@@ -52,7 +52,15 @@ final class Preferences: ObservableObject {
         static let glyphHex = "#FFFFFF"
         static let showLabels = false
         static let accentGlow = true
+        // Running-app tiles: dim hidden apps (off, as in the macOS Dock) and bounce
+        // an app's tile while it opens (on, as in the macOS Dock).
+        static let dimHiddenApps = false
+        static let bounceWhileLaunching = true
+        static let showDividerLines = true
         static let windowPreviewMode = WindowPreviewMode.names
+        static let showMinimizedWindows = false
+        static let showHandoffItems = false
+        static let showDockMenuItems = false
         // Position
         static let edge = DockEdge.bottom
         static let alignment = DockAlignment.center
@@ -61,12 +69,28 @@ final class Preferences: ObservableObject {
         // Behavior
         static let autoHide = true
         static let revealTrigger = RevealTrigger.both
+        static let shiftKeepsDockHidden = true
+        static let hideDuringGameMode = false
         static let revealDelayMs = 60.0
         static let hideDelayMs = 350.0
         static let hideDistance = 12.0
         static let showRunningApps = true
+        static let runningAppsOrder = RunningAppsOrder.launched
+        static let excludedRunningApps: [String] = []
         static let manageSystemDock = true
+        static let reserveSpace = false
+        static let showDockIcon = false
         static let animationMs = 140.0
+        // Clicks. Plain, ⇧ and ⌘ keep Jetty's original behaviour; ⌥ and ⌥⌘
+        // follow the macOS Dock.
+        static let appClickAction = AppClickAction.showAllWindows
+        static let appOptionClickAction = AppClickAction.hidePrevious
+        static let appShiftClickAction = AppClickAction.showAllWindows
+        static let appCommandClickAction = AppClickAction.showInFinder
+        static let appOptionCommandClickAction = AppClickAction.hideOthers
+        static let folderClickAction = FolderClickAction.openInFinder
+        static let folderShiftClickAction = FolderClickAction.showContents
+        static let folderCommandClickAction = FolderClickAction.showInFinder
         // Decorations / CRT (Zap-style retro flourishes)
         static let decorationStyle = DecorationStyle.none
         static let decorationPosition = DecorationPosition.topTrailing
@@ -76,6 +100,7 @@ final class Preferences: ObservableObject {
         static let crtIntensity = 0.5
         // Trash tile
         static let trashIconStyle = TrashIconStyle.default
+        static let trashNeverLooksFull = false
         // Clock widget
         static let clockShowDate = true
         static let clockShowSeconds = false
@@ -116,19 +141,39 @@ final class Preferences: ObservableObject {
         static let indicatorHex = "indicatorHex"
         static let showLabels = "showLabels"
         static let accentGlow = "accentGlow"
+        static let dimHiddenApps = "dimHiddenApps"
+        static let bounceWhileLaunching = "bounceWhileLaunching"
+        static let showDividerLines = "showDividerLines"
         static let windowPreviewMode = "windowPreviewMode"
+        static let showMinimizedWindows = "showMinimizedWindows"
+        static let showHandoffItems = "showHandoffItems"
+        static let showDockMenuItems = "showDockMenuItems"
         static let edge = "edge"
         static let alignment = "alignment"
         static let offset = "offset"
         static let inset = "inset"
         static let autoHide = "autoHide"
         static let revealTrigger = "revealTrigger"
+        static let shiftKeepsDockHidden = "shiftKeepsDockHidden"
+        static let hideDuringGameMode = "hideDuringGameMode"
         static let revealDelayMs = "revealDelayMs"
         static let hideDelayMs = "hideDelayMs"
         static let hideDistance = "hideDistance"
         static let showRunningApps = "showRunningApps"
+        static let runningAppsOrder = "runningAppsOrder"
+        static let excludedRunningApps = "excludedRunningApps"
         static let manageSystemDock = "manageSystemDock"
+        static let reserveSpace = "reserveSpace"
+        static let showDockIcon = "showDockIcon"
         static let animationMs = "animationMs"
+        static let appClickAction = "appClickAction"
+        static let appOptionClickAction = "appOptionClickAction"
+        static let appShiftClickAction = "appShiftClickAction"
+        static let appCommandClickAction = "appCommandClickAction"
+        static let appOptionCommandClickAction = "appOptionCommandClickAction"
+        static let folderClickAction = "folderClickAction"
+        static let folderShiftClickAction = "folderShiftClickAction"
+        static let folderCommandClickAction = "folderCommandClickAction"
         static let decorationStyle = "decorationStyle"
         static let decorationPosition = "decorationPosition"
         static let decorationOpacity = "decorationOpacity"
@@ -142,6 +187,7 @@ final class Preferences: ObservableObject {
         static let clockFace = "clockFace"
         static let clockFaceZoom = "clockFaceZoom"
         static let trashIconStyle = "trashIconStyle"
+        static let trashNeverLooksFull = "trashNeverLooksFull"
         /// Legacy pre-face-styles key, read only to migrate old installs.
         static let legacyClockAnalog = "clockAnalog"
         static let systemMonitorStyle = "systemMonitorStyle"
@@ -175,7 +221,20 @@ final class Preferences: ObservableObject {
     @Published var glyphHex: String { didSet { defaults.set(glyphHex, forKey: Key.glyphHex) } }
     @Published var showLabels: Bool { didSet { defaults.set(showLabels, forKey: Key.showLabels) } }
     @Published var accentGlow: Bool { didSet { defaults.set(accentGlow, forKey: Key.accentGlow) } }
+    @Published var dimHiddenApps: Bool { didSet { defaults.set(dimHiddenApps, forKey: Key.dimHiddenApps) } }
+    @Published var bounceWhileLaunching: Bool { didSet { defaults.set(bounceWhileLaunching, forKey: Key.bounceWhileLaunching) } }
+    /// Off: dividers keep their gap but draw no line (Appearance ▸ Show divider lines).
+    @Published var showDividerLines: Bool { didSet { defaults.set(showDividerLines, forKey: Key.showDividerLines) } }
     @Published var windowPreviewMode: WindowPreviewMode { didSet { defaults.set(windowPreviewMode.rawValue, forKey: Key.windowPreviewMode) } }
+    /// Shows each minimized window as a tile at the end of the dock (needs
+    /// Accessibility; thumbnails need Screen Recording).
+    @Published var showMinimizedWindows: Bool { didSet { defaults.set(showMinimizedWindows, forKey: Key.showMinimizedWindows) } }
+    /// Shows the macOS Dock's Handoff item (an app in use on a nearby iPhone, iPad or
+    /// Mac) as a tile. Read from the macOS Dock, so it needs Accessibility.
+    @Published var showHandoffItems: Bool { didSet { defaults.set(showHandoffItems, forKey: Key.showHandoffItems) } }
+    /// Adds a running app's own Dock menu items (Safari's New Window, Music's playback
+    /// controls) to its tile's menu. Read from the macOS Dock, so it needs Accessibility.
+    @Published var showDockMenuItems: Bool { didSet { defaults.set(showDockMenuItems, forKey: Key.showDockMenuItems) } }
 
     // MARK: Position
 
@@ -188,14 +247,42 @@ final class Preferences: ObservableObject {
 
     @Published var autoHide: Bool { didSet { defaults.set(autoHide, forKey: Key.autoHide) } }
     @Published var revealTrigger: RevealTrigger { didSet { defaults.set(revealTrigger.rawValue, forKey: Key.revealTrigger) } }
+    /// Holding Shift keeps an auto-hidden dock from revealing at the edge, so a drag or
+    /// selection along the edge doesn't pop it up.
+    @Published var shiftKeepsDockHidden: Bool { didSet { defaults.set(shiftKeepsDockHidden, forKey: Key.shiftKeepsDockHidden) } }
+    /// Keeps every dock hidden while a game runs full screen, which is when macOS turns
+    /// Game Mode on (see `GameModeHeuristic`). The toggle hotkey still shows them.
+    @Published var hideDuringGameMode: Bool { didSet { defaults.set(hideDuringGameMode, forKey: Key.hideDuringGameMode) } }
     @Published var revealDelayMs: Double { didSet { defaults.set(revealDelayMs, forKey: Key.revealDelayMs) } }
     @Published var hideDelayMs: Double { didSet { defaults.set(hideDelayMs, forKey: Key.hideDelayMs) } }
     /// How far (points) the pointer may drift from the revealed dock before the
     /// hide countdown starts.
     @Published var hideDistance: Double { didSet { defaults.set(hideDistance, forKey: Key.hideDistance) } }
     @Published var showRunningApps: Bool { didSet { defaults.set(showRunningApps, forKey: Key.showRunningApps) } }
+    @Published var runningAppsOrder: RunningAppsOrder { didSet { defaults.set(runningAppsOrder.rawValue, forKey: Key.runningAppsOrder) } }
+    /// Bundle ids of apps that never get a tile just for running (a pinned one still shows).
+    @Published var excludedRunningApps: [String] { didSet { defaults.set(excludedRunningApps, forKey: Key.excludedRunningApps) } }
     @Published var manageSystemDock: Bool { didSet { defaults.set(manageSystemDock, forKey: Key.manageSystemDock) } }
+    /// Keeps windows clear of the dock on the main display by showing the macOS Dock
+    /// under it on the same edge (see `ReservedSpace`). Needs `manageSystemDock`.
+    @Published var reserveSpace: Bool { didSet { defaults.set(reserveSpace, forKey: Key.reserveSpace) } }
+    /// Gives Jetty Prime a Dock icon, a place in the app switcher and a menu bar while
+    /// it's active (the `.regular` activation policy). Off, it stays a menu-bar app.
+    @Published var showDockIcon: Bool { didSet { defaults.set(showDockIcon, forKey: Key.showDockIcon) } }
     @Published var animationMs: Double { didSet { defaults.set(animationMs, forKey: Key.animationMs) } }
+
+    // MARK: Clicks
+    // One action per click slot; `AppClickSlot.preference` and
+    // `FolderClickSlot.preference` map each slot to its property.
+
+    @Published var appClickAction: AppClickAction { didSet { defaults.set(appClickAction.rawValue, forKey: Key.appClickAction) } }
+    @Published var appOptionClickAction: AppClickAction { didSet { defaults.set(appOptionClickAction.rawValue, forKey: Key.appOptionClickAction) } }
+    @Published var appShiftClickAction: AppClickAction { didSet { defaults.set(appShiftClickAction.rawValue, forKey: Key.appShiftClickAction) } }
+    @Published var appCommandClickAction: AppClickAction { didSet { defaults.set(appCommandClickAction.rawValue, forKey: Key.appCommandClickAction) } }
+    @Published var appOptionCommandClickAction: AppClickAction { didSet { defaults.set(appOptionCommandClickAction.rawValue, forKey: Key.appOptionCommandClickAction) } }
+    @Published var folderClickAction: FolderClickAction { didSet { defaults.set(folderClickAction.rawValue, forKey: Key.folderClickAction) } }
+    @Published var folderShiftClickAction: FolderClickAction { didSet { defaults.set(folderShiftClickAction.rawValue, forKey: Key.folderShiftClickAction) } }
+    @Published var folderCommandClickAction: FolderClickAction { didSet { defaults.set(folderCommandClickAction.rawValue, forKey: Key.folderCommandClickAction) } }
 
     // MARK: Decorations / CRT
 
@@ -215,6 +302,8 @@ final class Preferences: ObservableObject {
     @Published var clockFace: ClockFaceStyle { didSet { defaults.set(clockFace.rawValue, forKey: Key.clockFace) } }
     @Published var clockFaceZoom: Double { didSet { defaults.set(clockFaceZoom, forKey: Key.clockFaceZoom) } }
     @Published var trashIconStyle: TrashIconStyle { didSet { defaults.set(trashIconStyle.rawValue, forKey: Key.trashIconStyle) } }
+    /// The Trash tile always shows the empty can, whatever is in the Trash.
+    @Published var trashNeverLooksFull: Bool { didSet { defaults.set(trashNeverLooksFull, forKey: Key.trashNeverLooksFull) } }
     @Published var systemMonitorStyle: SystemMonitorStyle { didSet { defaults.set(systemMonitorStyle.rawValue, forKey: Key.systemMonitorStyle) } }
     @Published var systemMonitorShowNetwork: Bool { didSet { defaults.set(systemMonitorShowNetwork, forKey: Key.systemMonitorShowNetwork) } }
     @Published var jettyMenuSymbol: String { didSet { defaults.set(jettyMenuSymbol, forKey: Key.jettyMenuSymbol) } }
@@ -283,7 +372,13 @@ final class Preferences: ObservableObject {
         glyphHex = string(Key.glyphHex, d.glyphHex)
         showLabels = bool(Key.showLabels, d.showLabels)
         accentGlow = bool(Key.accentGlow, d.accentGlow)
+        dimHiddenApps = bool(Key.dimHiddenApps, d.dimHiddenApps)
+        bounceWhileLaunching = bool(Key.bounceWhileLaunching, d.bounceWhileLaunching)
+        showDividerLines = bool(Key.showDividerLines, d.showDividerLines)
         windowPreviewMode = WindowPreviewMode(rawValue: string(Key.windowPreviewMode, d.windowPreviewMode.rawValue)) ?? d.windowPreviewMode
+        showMinimizedWindows = bool(Key.showMinimizedWindows, d.showMinimizedWindows)
+        showHandoffItems = bool(Key.showHandoffItems, d.showHandoffItems)
+        showDockMenuItems = bool(Key.showDockMenuItems, d.showDockMenuItems)
 
         edge = DockEdge(rawValue: string(Key.edge, d.edge.rawValue)) ?? d.edge
         alignment = DockAlignment(rawValue: string(Key.alignment, d.alignment.rawValue)) ?? d.alignment
@@ -292,12 +387,27 @@ final class Preferences: ObservableObject {
 
         autoHide = bool(Key.autoHide, d.autoHide)
         revealTrigger = RevealTrigger(rawValue: string(Key.revealTrigger, d.revealTrigger.rawValue)) ?? d.revealTrigger
+        shiftKeepsDockHidden = bool(Key.shiftKeepsDockHidden, d.shiftKeepsDockHidden)
+        hideDuringGameMode = bool(Key.hideDuringGameMode, d.hideDuringGameMode)
         revealDelayMs = Self.clamp(double(Key.revealDelayMs, d.revealDelayMs), 0, 1000)
         hideDelayMs = Self.clamp(double(Key.hideDelayMs, d.hideDelayMs), 0, 2000)
         hideDistance = Self.clamp(double(Key.hideDistance, d.hideDistance), 0, 200)
         showRunningApps = bool(Key.showRunningApps, d.showRunningApps)
+        runningAppsOrder = RunningAppsOrder(rawValue: string(Key.runningAppsOrder, d.runningAppsOrder.rawValue)) ?? d.runningAppsOrder
+        excludedRunningApps = defaults.stringArray(forKey: Key.excludedRunningApps) ?? d.excludedRunningApps
         manageSystemDock = bool(Key.manageSystemDock, d.manageSystemDock)
+        reserveSpace = bool(Key.reserveSpace, d.reserveSpace)
+        showDockIcon = bool(Key.showDockIcon, d.showDockIcon)
         animationMs = Self.clamp(double(Key.animationMs, d.animationMs), 0, 600)
+
+        appClickAction = AppClickAction(rawValue: string(Key.appClickAction, d.appClickAction.rawValue)) ?? d.appClickAction
+        appOptionClickAction = AppClickAction(rawValue: string(Key.appOptionClickAction, d.appOptionClickAction.rawValue)) ?? d.appOptionClickAction
+        appShiftClickAction = AppClickAction(rawValue: string(Key.appShiftClickAction, d.appShiftClickAction.rawValue)) ?? d.appShiftClickAction
+        appCommandClickAction = AppClickAction(rawValue: string(Key.appCommandClickAction, d.appCommandClickAction.rawValue)) ?? d.appCommandClickAction
+        appOptionCommandClickAction = AppClickAction(rawValue: string(Key.appOptionCommandClickAction, d.appOptionCommandClickAction.rawValue)) ?? d.appOptionCommandClickAction
+        folderClickAction = FolderClickAction(rawValue: string(Key.folderClickAction, d.folderClickAction.rawValue)) ?? d.folderClickAction
+        folderShiftClickAction = FolderClickAction(rawValue: string(Key.folderShiftClickAction, d.folderShiftClickAction.rawValue)) ?? d.folderShiftClickAction
+        folderCommandClickAction = FolderClickAction(rawValue: string(Key.folderCommandClickAction, d.folderCommandClickAction.rawValue)) ?? d.folderCommandClickAction
 
         decorationStyle = DecorationStyle(rawValue: string(Key.decorationStyle, d.decorationStyle.rawValue)) ?? d.decorationStyle
         decorationPosition = DecorationPosition(rawValue: string(Key.decorationPosition, d.decorationPosition.rawValue)) ?? d.decorationPosition
@@ -319,6 +429,7 @@ final class Preferences: ObservableObject {
         }
         clockFaceZoom = Self.clamp(double(Key.clockFaceZoom, d.clockFaceZoom), 1.0, 2.5)
         trashIconStyle = TrashIconStyle(rawValue: string(Key.trashIconStyle, d.trashIconStyle.rawValue)) ?? d.trashIconStyle
+        trashNeverLooksFull = bool(Key.trashNeverLooksFull, d.trashNeverLooksFull)
         systemMonitorStyle = SystemMonitorStyle(rawValue: string(Key.systemMonitorStyle, d.systemMonitorStyle.rawValue)) ?? d.systemMonitorStyle
         systemMonitorShowNetwork = bool(Key.systemMonitorShowNetwork, d.systemMonitorShowNetwork)
         jettyMenuSymbol = string(Key.jettyMenuSymbol, d.jettyMenuSymbol)
@@ -483,5 +594,31 @@ final class Preferences: ObservableObject {
     /// preset with a malformed hex can't silently paint the dock transparent (M28).
     static func validHex(_ hex: String, fallback: String) -> String {
         RGBA8(hex: hex) != nil ? hex : fallback
+    }
+}
+
+// MARK: - Click slots
+
+extension AppClickSlot {
+    /// The preference that holds this slot's action.
+    var preference: ReferenceWritableKeyPath<Preferences, AppClickAction> {
+        switch self {
+        case .click: return \Preferences.appClickAction
+        case .optionClick: return \Preferences.appOptionClickAction
+        case .shiftClick: return \Preferences.appShiftClickAction
+        case .commandClick: return \Preferences.appCommandClickAction
+        case .optionCommandClick: return \Preferences.appOptionCommandClickAction
+        }
+    }
+}
+
+extension FolderClickSlot {
+    /// The preference that holds this slot's action.
+    var preference: ReferenceWritableKeyPath<Preferences, FolderClickAction> {
+        switch self {
+        case .click: return \Preferences.folderClickAction
+        case .shiftClick: return \Preferences.folderShiftClickAction
+        case .commandClick: return \Preferences.folderCommandClickAction
+        }
     }
 }

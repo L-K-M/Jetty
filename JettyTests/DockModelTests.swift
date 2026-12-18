@@ -76,4 +76,90 @@ final class DockModelTests: XCTestCase {
         XCTAssertEqual(TrashStateResolver.plan(probe: .unknown, finderAutomationGranted: false),
                        .indeterminate)
     }
+
+    func testLaunchingStateMatchesAppTilesByBundleID() {
+        let model = DockModel()
+        let safari = DockTile(id: "app:com.apple.Safari", kind: .application, displayName: "Safari",
+                              bundleIdentifier: "com.apple.Safari", url: nil, itemID: nil,
+                              isRunning: false, isActive: false)
+        XCTAssertFalse(model.isLaunching(safari))
+        model.setLaunching(true, bundleID: "com.apple.Safari")
+        XCTAssertTrue(model.isLaunching(safari))
+        // Only app tiles bounce, whatever bundle id they carry.
+        var folder = safari
+        folder.kind = .folder
+        XCTAssertFalse(model.isLaunching(folder))
+        model.setLaunching(false, bundleID: "com.apple.Safari")
+        XCTAssertFalse(model.isLaunching(safari))
+        XCTAssertTrue(model.launchingBundleIDs.isEmpty)
+    }
+
+    /// The panel makes room for a bounce only while a tile in it bounces: the room is
+    /// transparent but still takes clicks, so it must not stay.
+    func testLaunchRoomOnlyWhileATileBounces() {
+        let model = DockModel()
+        let safari = DockItem(kind: .application, displayName: "Safari", bundleIdentifier: "com.apple.Safari")
+        model.rebuild(pinned: [finderItem(), safari], running: [], showRunningApps: false)
+        XCTAssertFalse(model.hasLaunchingTiles)
+        // An app with no tile in this dock is opening: nothing here bounces.
+        model.setLaunching(true, bundleID: "com.example.Unpinned")
+        XCTAssertFalse(model.hasLaunchingTiles)
+        model.setLaunching(true, bundleID: "com.apple.Safari")
+        XCTAssertTrue(model.hasLaunchingTiles)
+        model.setLaunching(false, bundleID: "com.apple.Safari")
+        XCTAssertFalse(model.hasLaunchingTiles)
+    }
+
+    func testRunningShortcutsShowAsLaunchingByItemID() {
+        let model = DockModel()
+        let itemID = UUID()
+        let shortcut = DockTile(id: "item:\(itemID.uuidString)", kind: .shortcut, displayName: "Backup",
+                                bundleIdentifier: nil, url: nil, itemID: itemID,
+                                isRunning: false, isActive: false, shortcutName: "Backup")
+        XCTAssertFalse(model.isLaunching(shortcut))
+        model.setShortcutRunning(true, itemID: itemID)
+        XCTAssertTrue(model.isLaunching(shortcut))
+        // Another shortcut tile isn't affected.
+        var other = shortcut
+        other.itemID = UUID()
+        XCTAssertFalse(model.isLaunching(other))
+        model.setShortcutRunning(false, itemID: itemID)
+        XCTAssertFalse(model.isLaunching(shortcut))
+        XCTAssertTrue(model.runningShortcutItemIDs.isEmpty)
+    }
+
+    /// A running shortcut's tile bounces too, so the panel makes room for it.
+    func testLaunchRoomWhileAShortcutRuns() {
+        let model = DockModel()
+        let item = DockItem.shortcut(ShortcutsCLI.Shortcut(name: "Backup", identifier: nil))
+        model.rebuild(pinned: [item], running: [], showRunningApps: false)
+        XCTAssertFalse(model.hasLaunchingTiles)
+        model.setShortcutRunning(true, itemID: item.id)
+        XCTAssertTrue(model.hasLaunchingTiles)
+        model.setShortcutRunning(false, itemID: item.id)
+        XCTAssertFalse(model.hasLaunchingTiles)
+    }
+
+    /// Hide All Docks lasts until an explicit toggle or Show All Docks ends it; the
+    /// edge and Shift never do (verified by hand, see REVIEW.md).
+    func testExplicitShowEndsHideAllDocks() throws {
+        let suite = "JettyTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("JettyHideAll-\(UUID().uuidString)", isDirectory: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let controller = DockController(
+            store: DockStore(fileURL: folder.appendingPathComponent("dock.json"), debounce: 0),
+            preferences: Preferences(defaults: defaults), registry: DisplayRegistry(),
+            runningApps: RunningAppsModel(), systemDock: SystemDockController(ourDefaults: defaults))
+        XCTAssertFalse(controller.docksHeldHidden)
+        controller.setDocksHeldHidden(true)
+        XCTAssertTrue(controller.docksHeldHidden)
+        controller.toggleAllDocks()
+        XCTAssertFalse(controller.docksHeldHidden)
+        controller.setDocksHeldHidden(true)
+        controller.showAllDocks()
+        XCTAssertFalse(controller.docksHeldHidden)
+    }
 }

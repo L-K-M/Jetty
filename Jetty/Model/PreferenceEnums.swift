@@ -60,3 +60,20 @@ enum WindowPreviewMode: String, Codable, CaseIterable, Identifiable {
 
     var capturesThumbnails: Bool { self == .thumbnails }
 }
+
+/// The order of the running apps that aren't pinned (Settings ▸ General).
+enum RunningAppsOrder: String, Codable, CaseIterable, Identifiable {
+    /// The order they were opened in, as in the macOS Dock.
+    case launched
+    /// Alphabetical, as Finder sorts names.
+    case name
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .launched: return "Order opened"
+        case .name: return "Name"
+        }
+    }
+}

@@ -30,6 +30,13 @@ final class DockModel: ObservableObject {
     /// Best-effort Not Responding state, keyed by exact process identity. This changes
     /// tile overlays only; it must not rebuild or relayout the dock.
     @Published private(set) var unresponsivePIDs = Set<pid_t>()
+    /// Bundle ids of apps that are opening, so their tiles bounce until the app
+    /// finishes launching. Like `unresponsivePIDs`, this changes tile rendering
+    /// only; it must not rebuild or relayout the dock.
+    @Published private(set) var launchingBundleIDs = Set<String>()
+    /// Shortcut tiles whose shortcut is running, by backing item id, so they bounce
+    /// like opening apps. `DockController` decides when a run starts and stops.
+    @Published private(set) var runningShortcutItemIDs = Set<UUID>()
 
     /// `DockModel.`, not `Self.`, and it has to stay that way: a stored property
     /// initializer runs before there is a `self`, so `Self` is the covariant dynamic
@@ -70,8 +77,10 @@ final class DockModel: ObservableObject {
     // Interaction callbacks, wired by the DockController.
     var onOpenTile: ((DockTile) -> Void)?
     var onDropFiles: ((DockTile, [URL]) -> Void)?
+    /// A file drag entered (true) or left (false) a tile; drives spring-loaded folders.
+    var onDropHover: ((DockTile, Bool) -> Void)?
     /// Builds the synthesized right-click menu for a tile (see PLAN.md §7).
-    var onRequestContextActions: ((DockTile) -> [DockContextAction])?
+    var onRequestContextActions: ((DockTile, DockContextAction.Purpose) -> [DockContextAction])?
     /// Holds auto-hide while a native context menu is tracking outside the dock panel.
     var onContextMenuPresentationChanged: ((String, Bool) -> Void)?
     /// Drag-to-reorder: the new order of the reorderable slots' backing item ids.
@@ -102,6 +111,46 @@ final class DockModel: ObservableObject {
         pid.map(unresponsivePIDs.contains) ?? false
     }
 
+    func setLaunching(_ launching: Bool, bundleID: String) {
+        guard launchingBundleIDs.contains(bundleID) != launching else { return }
+        if launching {
+            launchingBundleIDs.insert(bundleID)
+        } else {
+            launchingBundleIDs.remove(bundleID)
+        }
+    }
+
+    func setShortcutRunning(_ running: Bool, itemID: UUID) {
+        guard runningShortcutItemIDs.contains(itemID) != running else { return }
+        if running {
+            runningShortcutItemIDs.insert(itemID)
+        } else {
+            runningShortcutItemIDs.remove(itemID)
+        }
+    }
+
+    /// Whether the tile should show as opening: an app that is launching, or a
+    /// shortcut that is running.
+    func isLaunching(_ tile: DockTile) -> Bool {
+        switch tile.kind {
+        case .application:
+            guard let bundleID = tile.bundleIdentifier else { return false }
+            return launchingBundleIDs.contains(bundleID)
+        case .shortcut:
+            guard let itemID = tile.itemID else { return false }
+            return runningShortcutItemIDs.contains(itemID)
+        default:
+            return false
+        }
+    }
+
+    /// Whether any tile in the dock is bouncing, so the panel budgets room for the
+    /// bounce only while it's needed.
+    var hasLaunchingTiles: Bool {
+        guard !launchingBundleIDs.isEmpty || !runningShortcutItemIDs.isEmpty else { return false }
+        return tiles.contains(where: isLaunching)
+    }
+
     /// The currently resolved Trash fullness, pushed by the controller's
     /// `TrashStateResolver` pipeline (probe → Finder Automation → honest default;
     /// see TRASH.md). `.unknown` renders the empty can by policy. Never probed
@@ -120,11 +169,21 @@ final class DockModel: ObservableObject {
     /// Updates the Trash tile style; the controller calls `rebuild` afterwards.
     func setTrashIconStyle(_ style: TrashIconStyle) { trashIconStyle = style }
 
+    /// Off when the Trash should always look empty (Appearance ▸ Trash).
+    private(set) var trashShowsFull = true
+    func setTrashShowsFull(_ showsFull: Bool) { trashShowsFull = showsFull }
+
     /// Rebuilds `slots`/`tiles` from the current pinned items + running apps and
     /// resolves icons (cached, bounded — BUG-8).
-    func rebuild(pinned: [DockItem], running: [RunningAppInfo], showRunningApps: Bool) {
+    func rebuild(pinned: [DockItem], running: [RunningAppInfo], showRunningApps: Bool,
+                 runningFilter: RunningAppsFilter = RunningAppsFilter(),
+                 minimizedWindows: [MinimizedWindowInfo] = [],
+                 windowThumbnails: [UInt32: NSImage] = [:],
+                 handoffItems: [HandoffItemInfo] = []) {
         let now = Date().timeIntervalSinceReferenceDate
-        let built = DockTileMerge.makeSlots(pinned: pinned, running: running, showRunningApps: showRunningApps)
+        let built = DockTileMerge.makeSlots(pinned: pinned, running: running, showRunningApps: showRunningApps,
+                                            runningFilter: runningFilter, minimizedWindows: minimizedWindows,
+                                            handoffItems: handoffItems)
         slots = built.map { slot in
             DockSlot(id: slot.id, itemID: slot.itemID,
                       tiles: slot.tiles.map { tile in
@@ -133,10 +192,11 @@ final class DockModel: ObservableObject {
                               // Policy: `.unknown` renders empty — the Trash is empty
                               // most of the time, and a false full cried wolf
                               // constantly in the old code (41d4b62).
-                              t.icon = TrashIconProvider.icon(isFull: trashState == .full, style: trashIconStyle)
+                              t.icon = TrashIconProvider.icon(isFull: trashShowsFull && trashState == .full, style: trashIconStyle)
                           } else {
                               t.icon = icon(for: tile, now: now)
                           }
+                          t.thumbnail = tile.windowID.flatMap { windowThumbnails[$0] }
                           return t
                       },
                      isRunningGroup: slot.isRunningGroup)
@@ -177,9 +237,22 @@ final class DockModel: ObservableObject {
                 image = JettyIcons.shared.icon(for: target(for: tile, url: url))
                     ?? NSWorkspace.shared.icon(forFile: url.path)
             }
+        case .minimizedWindow, .handoff:
+            // The window's app: a badge on the thumbnail, or the picture itself
+            // without Screen Recording. For Handoff, the Mac app that continues.
+            if let url = appURL(forBundleID: tile.bundleIdentifier) {
+                image = JettyIcons.shared.icon(for: .application(bundleURL: url, bundleIdentifier: tile.bundleIdentifier))
+                    ?? NSWorkspace.shared.icon(forFile: url.path)
+            } else if let pid = tile.pid {
+                image = NSRunningApplication(processIdentifier: pid)?.icon
+            }
+        case .shortcut:
+            // The Shortcuts app's own icon: a shortcut's glyph and colour aren't
+            // available through public API. A custom icon (above) can replace it.
+            image = appURL(forBundleID: Self.shortcutsBundleID).map { NSWorkspace.shared.icon(forFile: $0.path) }
         case .trash:
             image = nil
-        case .separator, .clock, .jettyMenu, .runningApps,
+        case .separator, .spacer, .smallSpacer, .clock, .jettyMenu, .runningApps,
              .battery, .systemMonitor, .worldClock, .pomodoro, .weather, .nowPlaying:
             image = nil   // rendered with custom views
         }
@@ -203,6 +276,8 @@ final class DockModel: ObservableObject {
             return .file(url)
         }
     }
+
+    static let shortcutsBundleID = "com.apple.shortcuts"
 
     private func appURL(forBundleID bundleID: String?) -> URL? {
         guard let bundleID else { return nil }

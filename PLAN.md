@@ -47,9 +47,11 @@ Two product decisions cut away the hardest and riskiest parts of the category:
    apps' windows* with the Accessibility API — a fragile hack that silently fails for
    non-AppKit apps (Java, Carbon/Photoshop, some Electron). **Jetty opts out entirely:**
    it is **hidden by default and floats *over* whatever is on screen when revealed.** No
-   reservation, no window-nudging, **no Accessibility permission required for the core
-   dock.** This is the user-chosen model and it removes the category's worst correctness
-   gap.
+   reservation by default, no window-nudging, **no Accessibility permission required for
+   the core dock.** This is the user-chosen model and it removes the category's worst
+   correctness gap. **Reserve space** is the opt-in exception (§10): Jetty keeps the
+   macOS Dock shown under its own dock, so macOS reserves that strip itself. It needs no
+   permission and moves no windows.
 
 2. **Auto-hidden overlay.** Because Jetty is hidden until you summon it (pointer to the
    screen edge, or a hotkey), it never has to "own" persistent screen real estate or
@@ -73,8 +75,11 @@ Two product decisions cut away the hardest and riskiest parts of the category:
 | Per-app window list, click-to-raise, minimize/restore | ✅ | `CGWindowList` enumeration + Accessibility `AXUIElement` (private `_AXUIElementGetWindow` resolved via `dlsym`); raise degrades to app-activate without AX | **Accessibility** (optional) |
 | Live hover **window previews** | ✅ | **ScreenCaptureKit** thumbnails (`SCScreenshotManager`, macOS 14+; glyph fallback on 13); list + raise/minimize still work without it | **Screen Recording** (optional) |
 | Mirror another app's unread **badge** | ⚠️ best-effort, later | undocumented AX `AXStatusLabel` on the Dock process (polling) or `lsappinfo StatusLabel` | Accessibility |
-| Reserve screen space (windows respect the dock) | ❌ not cleanly possible | (would need private SkyLight + SIP off) | — |
-| True minimize-to-this-dock genie / Stage-Manager parity | ❌ Dock-exclusive | — | — |
+| Reserve screen space (windows respect the dock) | ⚠️ opt-in, one display | no API of its own: keep the macOS Dock shown on the dock's edge and cover it (§10) | none |
+| True minimize-to-this-dock genie / Stage-Manager parity | ❌ Dock-exclusive | minimized windows are listed in Jetty's dock (AX), but the genie still flies to the hidden Dock (§8.3) | Accessibility; Screen Recording for thumbnails |
+| Handoff items, apps' Dock menu items | ⚠️ best-effort, opt-in | the macOS Dock's undocumented AX tree (`SystemDockReader`, §8.3) | Accessibility |
+| Hide during Game Mode | ⚠️ heuristic, opt-in | no API: a game is frontmost and one of its windows covers a display (§8.3) | none |
+| Show a Dock icon | ✅ opt-in | `.regular` activation policy | none |
 
 **Bottom line:** everything in Jetty's **v1** (the columns marked ✅, which include all
 three of the user's headline asks — positioning, visual styles, date/time + Start menu)
@@ -130,8 +135,8 @@ fallbacks.
 - **Do more than the Dock.** A live **date/time tile** and the **Jetty Menu** — a
   Start-menu-style panel with instant **app search**, recents, and **power commands**
   (Sleep / Restart / Shut Down / Log Out / Lock / Empty Trash).
-- **Trustworthy & light.** Menu-bar agent, no Dock icon of its own, **no permissions for
-  the core dock**, no heavy dependencies, instant reveal, clean uninstall that restores
+- **Trustworthy & light.** Menu-bar agent (a Dock icon only if you turn it on), **no
+  permissions for the core dock**, no heavy dependencies, instant reveal, clean uninstall that restores
   the real Dock.
 - **Multi-monitor & restart-stable.** Each display can carry its own dock placement;
   positions are keyed by a **stable display UUID** so they survive reboot, resolution
@@ -140,9 +145,9 @@ fallbacks.
 ### Non-Goals (v1)
 - **Truly replacing / disabling the system Dock**, or owning its system duties (Mission
   Control, Spaces, the genie minimize). Jetty hides it and coexists.
-- **Reserving screen space** so other windows avoid the dock. By design Jetty floats over
-  content and auto-hides; it does **not** nudge other apps' windows (no Accessibility
-  dependency in v1).
+- **Moving other apps' windows** to make room for the dock. Jetty floats over content
+  and auto-hides by default; the opt-in **Reserve space** goes through the macOS Dock
+  instead (§10), so it needs no Accessibility either.
 - **Window peeking / live previews** — **shipped**: hovering a running app's tile shows a
   popover of its windows, anchored to the icon. A `WindowPreviewMode` setting picks
   **Off**, **Window names** (the default — needs no Screen Recording; titles via
@@ -159,7 +164,8 @@ fallbacks.
 ## 2. Design Principles
 
 1. **Hide, never fight.** Jetty is an overlay that appears on demand and floats above
-   everything; it never reserves space, never moves your windows, never steals focus
+   everything; it reserves space only when you ask (and then through the macOS Dock),
+   never moves your windows, never steals focus
    (non-activating panel). Overlap-on-reveal is a feature, not a compromise.
 2. **No-permission core.** The whole v1 dock runs on `NSWorkspace` + windowing + a global
    *mouse* monitor — zero TCC prompts. Permissions appear only when a user opts into a
@@ -256,9 +262,16 @@ window.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliar
   delay; or (b) the user presses the optional global **toggle hotkey** (Carbon — no
   permission). It **hides** on pointer-leave (with a grace delay), after launching an item
   (configurable), or on `Esc`.
-- **Overlaps, never reserves.** On reveal the content slides in *over* whatever is there.
+- **Holding off a reveal.** With Shift down (General ▸ Hold Shift to keep the dock
+  hidden, on by default) the edge and a file drag reaching it don't reveal the dock;
+  the current modifier state comes from `NSEvent.modifierFlags`, no key monitor.
+  **Hide All Docks** (menu bar, or the Shortcuts actions in `Intents/`) keeps every
+  dock hidden, even with auto-hide off, until Toggle Dock, the toggle hotkey or Show
+  All Docks shows them. It isn't saved, so a relaunch shows the docks.
+- **Overlaps by default.** On reveal the content slides in *over* whatever is there.
   No window is moved. This is the explicit product choice that removes the Accessibility
-  dependency and the non-AX-app failure mode.
+  dependency and the non-AX-app failure mode. Reserve space (§10) is the opt-in
+  exception, and it still moves no windows.
 - **Reveal/hide animation = content-layer slide, not a window move.** The panel stays
   parked at the revealed frame; reveal/hide animates only a content sublayer's
   `CATransform3D` translation along the perpendicular axis (fully off its edge when
@@ -339,13 +352,17 @@ struct DockItem: Codable, Identifiable {
     var url: URL?                      // for .url, or fallback path
     var bundleIdentifier: String?      // for .application — match against running apps
     var folderDisplay: FolderStackStyle? // for .folder — fan/grid/list "stack"
+    var shortcutName: String?          // for .shortcut — the label and fallback target
+    var shortcutIdentifier: String?    // for .shortcut — what runs, so renames don't break it
 }
 
 enum DockItemKind: String, Codable {
     case application                   // a pinned app (shows running indicator + count)
     case file, folder                 // a document or a folder "stack"
     case url                          // a web/deeplink tile
-    case separator                    // a visual divider / spacer
+    case shortcut                     // a Shortcuts shortcut, run with /usr/bin/shortcuts
+    case separator                    // a visual divider (its line can be hidden)
+    case spacer, smallSpacer          // a blank gap, one tile or half a tile long
     case trash                        // the Trash (drop to delete; click to open; empty)
     case clock                        // the date/time widget tile  (improvement #3)
     case jettyMenu                    // the Start-menu launcher button (improvement #3)
@@ -359,28 +376,53 @@ computed by `DockModel` from `DockDocument` + `RunningAppsModel`. Running apps s
 **running indicator**; an app with multiple windows can show a count (window count is a
 *later*, Accessibility-gated refinement — v1 shows running/active state only).
 
+**Layout files.** Settings ▸ Items ▸ Layout ▸ Export… writes the items as a pure
+`LayoutFile` (JSON marked `"format": "jetty-prime-layout"`); Import… replaces the
+items after asking. Bookmarks are left out, because they only resolve on the Mac that
+made them, and are made afresh on import. Paths inside the exporter's home folder move
+to the importer's. Items of a kind this build doesn't know are skipped and counted.
+Placement and appearance stay out of the file; appearance has its own presets (§9).
+
 ---
 
 ## 7. Items, indicators & interactions
 
 | Action | Result | API (permission) |
 |---|---|---|
-| Click an app tile | Launch if not running; else activate (bring forward) | `NSWorkspace.open` / `NSRunningApplication.activate` (none) |
-| Click a file/folder/url tile | Open it in Finder / the default app (a folder opens in Finder; its contents preview on hover) | `NSWorkspace.open` (none) |
+| Click an app tile | The action set for that click, ⌥-, ⇧-, ⌘- or ⌥⌘-click (General ▸ App Clicks): show all or front windows, reopen, hide, hide previous/others, show in Finder, quit. A closed app launches, except for Show in Finder and Quit | `NSRunningApplication.activate`/`hide` / `NSWorkspace.openApplication` (reopen) (none) |
+| Click a file/folder/url tile | Open it in Finder / the default app. A folder runs the action set for that click, ⇧- or ⌘-click (General ▸ Folder Clicks): open, show in Finder, show contents, nothing; its contents also preview on hover | `NSWorkspace.open` (none) |
 | Drag a file onto an app tile | Open the file *with* that app | `NSWorkspace.open(_:withApplicationAt:)` (none) |
 | Drag a file/app/url into the dock | Pin it as a new item | bookmark capture (none) |
 | Right-click an app tile | Edge-aware synthesized menu: Show, Hide, Quit, Force Quit, Keep in Dock, Show in Finder | `NSRunningApplication`/`NSWorkspace` (none) |
 | Drag tiles | Reorder; drag out to remove | (none) |
 | Click the Trash tile | Open Trash; **drop** files to delete; menu → Empty Trash | `FileManager`/`NSWorkspace` (none) |
+| Drop a volume on the Trash | Eject it (removable media and disk images take the disk with them; a share or a fixed disk's partition is only unmounted); never the startup volume; failure → alert | pure `TrashDrop` plan + `FileManager.unmountVolume` (none) |
+| Pause a file drag over a folder tile | Spring-load: open the folder in Finder after the system delay (`com.apple.springing.*`, read by the pure `SpringLoading`) | `NSWorkspace` (none) |
+| Click a shortcut tile | Run the shortcut in the background (the tile bounces until it ends; an error shows in an alert); ⌘-click opens it in Shortcuts | `/usr/bin/shortcuts run <identifier>` (none; no Automation) |
 | Hover a tile | Running app → window peek (names, or live thumbnails); folder → contents stack; optional name label | (thumbnails: Screen Recording) |
 | Click the Jetty Menu tile / hotkey | Open the Start-menu launcher | (none; power cmds: Automation) |
 
-An app's own custom Dock menu cannot be read cross-process, so Jetty synthesizes only
-the lifecycle and pinning actions it can target reliably.
+No public API reads an app's own Dock menu, so Jetty synthesizes the lifecycle and
+pinning actions it can target reliably. With the opt-in Dock reader (§8.3), the
+right-click menu also repeats the app's own items.
 
+- **Running apps that aren't pinned** pass through the pure `RunningAppsFilter`
+  (General ▸ order opened or by name; an exclude list fed by Settings and the
+  tile menu's Don't Show When Running). It only drops running-only tiles: an
+  excluded app that is pinned keeps its tile and running dot.
 - **Running & launching indicators** come from `NSWorkspace.runningApplications`
   (filtered to `activationPolicy == .regular`) plus `didLaunch`/`didTerminate`/
   `didActivate`/`didHide` notifications — exactly how uBar/ActiveDock drive theirs.
+  A hidden app's tile can dim (Appearance ▸ Dim hidden apps, off by default). An
+  opening app's tile bounces (on by default) from the click, or from `willLaunch` for
+  apps opened elsewhere, until `didLaunch`, `didTerminate`, a failed launch or a
+  30-second cap. Menu-bar apps post no launch notifications, so a launch from the
+  dock also watches the app's `isFinishedLaunching`/`isTerminated` (KVO). The bounce
+  is a pure function of time (`DockLayout.launchBounceLift`) drawn by a
+  `TimelineView` that pauses when the launch ends, not a repeating animation. While
+  a tile bounces, and only then, the panel budgets across-axis room for it
+  (`DockLayout.launchBounceHeadroom`): that room is transparent but takes clicks.
+  Reduce Motion turns the bounce into a pulse.
 - **Not Responding** is best-effort and never guessed permission-free: if Accessibility
   is already granted, three consecutive bounded AX messaging failures add a static badge.
   Jetty never prompts solely for this; Force Quit remains permission-free and available.
@@ -447,6 +489,40 @@ A separate borderless panel (`JettyMenuPanel`) summoned from its dock tile or a 
   one-time **Automation** permission for System Events.
 - Styled in the same Liquid Glass language as the dock; honors Reduce Transparency.
 
+### 8.3 Opt-in extras that lean on macOS
+
+Each is off by default, does nothing until switched on, and falls back quietly while its
+permission is missing.
+
+- **Show Dock icon** (General): switches Jetty to the `.regular` activation policy, so
+  it appears in ⌘-Tab, among its own dock's running apps and in the macOS Dock, and has
+  a menu bar while active. Clicking its tile opens Settings. Shortcuts actions show,
+  hide or toggle it.
+- **Hide during Game Mode** (General): macOS has no Game Mode API. Game Mode turns on
+  when a game runs full screen, so Jetty holds every dock hidden while the frontmost
+  app's `LSApplicationCategoryType` is a game category and one of its windows covers a
+  whole display (`CGWindowList` bounds need no permission). Rechecked on app
+  activation, Space changes and every 2 s while a game is frontmost. The toggle hotkey
+  still shows the docks.
+- **Minimized windows** (Windows): lists minimized windows through Accessibility
+  (`kAXMinimizedAttribute`, watched with `AXObserver` and re-read every 20 s) and shows
+  each as a tile at the end of the dock, with a ScreenCaptureKit thumbnail when Screen
+  Recording is granted and the app's icon otherwise. A click restores the window,
+  ⌥-click restores all of that app's windows and ⌘⌥-click restores every one. Jetty
+  doesn't intercept ⌘M: macOS still animates the window toward the hidden Dock, and the
+  tile appears when the minimize finishes.
+- **Handoff and Dock menu items** (Permissions ▸ From the macOS Dock):
+  `SystemDockReader` reads the macOS Dock's Accessibility tree, which Apple doesn't
+  document. A Handoff item (any Dock tile whose subrole mentions Handoff) shows as a
+  tile before the minimized windows and a trailing Trash, re-read every 5 s by
+  `HandoffItemsMonitor`, and opens by pressing the Dock's own item. A running app's
+  right-click menu starts with the items of its Dock menu (such as New Window), read by
+  opening the Dock's menu for that app and closing it again; the pure `DockMenuImport`
+  leaves out the Dock's own last section and submenus, and choosing an item presses
+  the same title and occurrence in a freshly opened Dock menu. VoiceOver's action list
+  never reads it (`DockContextAction.Purpose`), because opening the menu shows it on
+  screen. When an element or attribute is missing, the reader returns nothing.
+
 ---
 
 ## 9. Visual style — deep control (improvement #2)
@@ -502,6 +578,17 @@ and bundled into **shareable presets**.
   run `killall` via `Process`; all reversible, all public, no SIP, no entitlement.
 - Detect if the real Dock reappears (edge hover can still trigger it on plain auto-hide)
   and offer the long-delay suppression; never inject or kill repeatedly.
+- **Reserve space (opt-in, General):** instead of hiding the Dock, Jetty shows it with
+  `autohide` false, `orientation` on the Jetty dock's edge (bottom, left or right; the
+  Dock can't sit at the top), `tilesize` matched to Jetty's icons and `magnification`
+  off, then `killall Dock` once (debounced, so dragging a slider doesn't restart it
+  repeatedly). macOS then leaves the Dock's strip out of `visibleFrame` on the display
+  the Dock is on. Jetty finds that display by its `visibleFrame` inset
+  (`ReservedSpace`), lays its dock out inside the strip, keeps it shown, and covers the
+  rest of the strip with an opaque band panel one level above the Dock's window that
+  takes the clicks. The user's own `orientation`, `tilesize` and `magnification` are
+  captured before the first change and restored with the rest. It works on one display
+  at a time and follows the Dock if it moves to another display.
 
 ---
 
@@ -541,14 +628,22 @@ Jetty/
 │   │   └── BookmarkResolver.swift   # bookmark ⇄ URL, staleness, broken-item handling
 │   ├── Screens/
 │   │   ├── DisplayRegistry.swift    # NSScreen ⇄ CGDisplay UUID, change notifications
-│   │   └── DockLayout.swift         # pure anchor → frame math (revealed/hidden) — unit-tested
+│   │   ├── DockLayout.swift         # pure anchor → frame math (revealed/hidden) — unit-tested
+│   │   └── ReservedSpace.swift      # pure Reserve space geometry: Dock display, strip, layout area
 │   ├── Apps/
 │   │   ├── RunningAppsModel.swift   # NSWorkspace running apps + launch/quit/activate observers
 │   │   ├── AppLauncher.swift        # NSWorkspace open/activate/openWith/hide/terminate/forceTerminate
 │   │   ├── AppResponsivenessMonitor.swift # opt-in AX health probe; no prompting or guessing
+│   │   ├── GameModeHeuristic.swift  # pure Game Mode inference (game category + a full-display window)
+│   │   ├── GameModeMonitor.swift    # rechecks it on activation, Space changes and a 2 s poll
 │   │   └── TrashMonitor.swift       # DispatchSource watch → live empty/full Trash tile
 │   ├── SystemDock/
-│   │   └── SystemDockController.swift # hide/re-assert/restore the real Dock (defaults + killall)
+│   │   ├── SystemDockController.swift # hide (or show for Reserve space)/re-assert/restore the real Dock
+│   │   ├── SystemDockStep.swift      # pure: what to do with the Dock on launch, display or settings changes
+│   │   ├── ReservedSpaceBand.swift   # Reserve space: the panel covering the macOS Dock's strip
+│   │   ├── SystemDockReader.swift    # opt-in: Handoff and Dock menu items from the Dock's AX tree
+│   │   ├── HandoffItemsMonitor.swift # polls the reader for Handoff items every 5 s
+│   │   └── DockMenuImport.swift      # pure: which Dock menu items to repeat
 │   ├── Dock/
 │   │   ├── DockController.swift      # the brain: merges items, drives panels + reveal/hide
 │   │   ├── DockPanelController.swift # one auto-hiding NSPanel per display (+ drag-reveal edge window)
@@ -590,7 +685,8 @@ Jetty/
 │   │   ├── MediaRemoteBridge.m       # dlopen-based, fails closed; legacy C API + 15.4+ controller
 │   │   └── Jetty-Bridging-Header.h   # exposes the bridge to Swift
 │   ├── Windows/
-│   │   ├── AppWindows.swift          # window list via CGWindowList (no permission); AX titles + raise/minimize
+│   │   ├── AppWindows.swift          # window list via CGWindowList (no permission); AX titles + raise/minimize/restore
+│   │   ├── MinimizedWindowsModel.swift # opt-in minimized-window tiles: AX list + AXObserver + 20 s re-read
 │   │   ├── WindowPeek.swift          # peek model + SwiftUI content; live thumbnails need Screen Recording
 │   │   └── WindowPeekController.swift # non-activating hover popover panel
 │   ├── Menu/
@@ -686,8 +782,12 @@ Jetty/
   (ScreenCaptureKit, `NSScreenCaptureUsageDescription`). The **Permissions** pane reports
   status and deep-links to the right System Settings panes; everything degrades gracefully
   when declined.
-- **`LSUIElement = true`**, `.accessory` policy: no Dock icon; Settings temporarily flips
-  to `.regular` and back (shared `ActivationPolicy` guard).
+- **Later features (opt-in), continued:** minimized windows and the macOS Dock reader
+  (Handoff, Dock menu items) need **Accessibility**; minimized-window thumbnails need
+  **Screen Recording**. Reserve space, Show Dock icon and Hide during Game Mode need none.
+- **`LSUIElement = true`**, `.accessory` policy: no Dock icon unless **Show Dock icon** is
+  on; Settings temporarily flips to `.regular` and back (shared `ActivationPolicy` guard),
+  and leaves `.regular` in place while Show Dock icon is on.
 - **Launch at login** via `SMAppService.mainApp` (status surfaced in-app; handle
   `.requiresApproval`).
 - **Distribution:** Developer ID + notarization + hardened runtime, non-sandboxed,
@@ -765,7 +865,7 @@ Jetty/
   one-click restore; document honestly.
 - **Focus theft.** The dock + Jetty Menu must be **non-activating** panels; launching an
   item keeps the user's frontmost context. Verify clicking a tile never reorders app focus.
-- **Overlap is intended, not a bug.** Because we don't reserve space, the dock floats over
+- **Overlap is intended, not a bug.** Unless Reserve space is on, the dock floats over
   content on reveal. Make auto-hide snappy and the resting state unobtrusive so overlap is
   never annoying; offer a pinned-with-inset "island" for users who want it always visible.
 - **Fullscreen & Stage Manager.** Overlay there is best-effort; default to hide + hover/

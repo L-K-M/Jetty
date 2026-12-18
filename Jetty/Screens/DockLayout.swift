@@ -56,6 +56,22 @@ enum DockLayout {
     /// long costs nothing visible.
     static let hoverLabelCapsuleExtent: CGFloat = 16
 
+    /// How high an opening app's tile bounces toward screen center, as a fraction of
+    /// the icon size (`DockTileView`'s launch bounce; `launchBounceHeadroom`).
+    static let launchBounceFactor: CGFloat = 0.3
+
+    /// Seconds for half a bounce: from rest to the top, or back.
+    static let launchBounceDuration: TimeInterval = 0.32
+
+    /// How far through a bounce an opening tile is, `elapsed` seconds after its launch
+    /// began: 0 at rest, 1 at the top, easing in and out like a ball on a spring. The
+    /// tile view reads this every frame while the app opens, instead of running a
+    /// repeating animation that nothing reliably stops. Pure, unit-tested.
+    static func launchBounceLift(elapsed: TimeInterval) -> CGFloat {
+        let bounces = max(0, elapsed) / (2 * launchBounceDuration)
+        return CGFloat((1 - cos(2 * Double.pi * bounces)) / 2)
+    }
+
     /// Slack between a zoomed watch face's width and the width of the tile budgeted
     /// for it, as a fraction of the tile height, so the face never runs flush into its
     /// neighbours. Numerically twice `clockFaceEdgePadding`, and **not derived from
@@ -111,17 +127,17 @@ enum DockLayout {
     /// A single tile's size split into the dimension *along* the dock and the one
     /// *across* it, for `edge`.
     ///
-    /// The width itself comes from `DockTileGeometry.frameWidth`, which `DockTileView`
-    /// also calls — so the panel's sizing and the tile's rendering agree by
-    /// construction. This function adds only the axis swap: height is always
-    /// `baseSize`, and which of the two is "along" depends on the edge.
+    /// The width and height come from `DockTileGeometry.frameWidth` and `frameHeight`,
+    /// which `DockTileView` also calls — so the panel's sizing and the tile's
+    /// rendering agree by construction. This function adds only the axis swap:
+    /// which of the two is "along" depends on the edge.
     static func tileExtent(kind: DockItemKind, baseSize: CGFloat, edge: DockEdge,
                            clockWidthFactor: CGFloat = DockItemKind.clock.tileWidthFactor)
         -> (along: CGFloat, across: CGFloat) {
         let frameWidth = DockTileGeometry.frameWidth(kind: kind, baseSize: baseSize,
                                                      edge: edge,
                                                      clockWidthFactor: clockWidthFactor)
-        let frameHeight = baseSize
+        let frameHeight = DockTileGeometry.frameHeight(kind: kind, baseSize: baseSize, edge: edge)
         // Horizontal dock: along-axis is width. Vertical dock: along-axis is height.
         return edge.isHorizontal ? (along: frameWidth, across: frameHeight)
                                  : (along: frameHeight, across: frameWidth)
@@ -177,6 +193,14 @@ enum DockLayout {
     /// and hides it entirely when magnification is off. Pure, unit-tested.
     static func labelHeadroom(iconSize: CGFloat) -> CGFloat {
         iconSize * hoverLabelOffsetFactor + hoverLabelCapsuleExtent
+    }
+
+    /// Across-axis window headroom so an opening app's bouncing tile stays inside the
+    /// panel. The clicked tile is usually still under the pointer, so it bounces at
+    /// full magnification: the bounce comes on top of the magnified icon's own
+    /// headroom. Pure, unit-tested.
+    static func launchBounceHeadroom(iconSize: CGFloat, magnification: CGFloat) -> CGFloat {
+        (max(magnification, 1) - 1) * iconSize + iconSize * launchBounceFactor
     }
 
     // MARK: Revealed frame

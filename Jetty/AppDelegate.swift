@@ -27,6 +27,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem?
     private var launchAtLoginItem: NSMenuItem?
     private var restoreDockItem: NSMenuItem?
+    private var hideAllDocksItem: NSMenuItem?
 
     /// True once this instance actually started (passed the single-instance guard).
     /// A terminating *duplicate* must not tear down — `controller` is `lazy`, so the
@@ -52,7 +53,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         didStart = true
         installMainMenu()
         setUpStatusItem()
+        controller.onOpenSettings = { [weak self] in self?.settingsWindow.show() }
         controller.start()
+        DockIntentTarget.controller = controller
         updateChecker.start()
         // Prime AppleScript / XProtect init on the main thread before any power or
         // menu command can run it on a background thread (macOS 26 deadlock guard —
@@ -164,6 +167,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         toggle.target = self
         menu.addItem(toggle)
 
+        let hideAll = NSMenuItem(title: "Hide All Docks", action: #selector(toggleHideAllDocks), keyEquivalent: "")
+        hideAll.target = self
+        menu.addItem(hideAll)
+        hideAllDocksItem = hideAll
+
         let jettyMenuItem = NSMenuItem(title: "Open Jetty Menu", action: #selector(openJettyMenu), keyEquivalent: "")
         jettyMenuItem.target = self
         menu.addItem(jettyMenuItem)
@@ -204,11 +212,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // Restore only does something while Jetty is actually managing (hiding) the
         // system Dock — otherwise it's a dead click that silently no-ops.
         restoreDockItem?.isEnabled = systemDock.isManaging
+        hideAllDocksItem?.state = controller.docksHeldHidden ? .on : .off
     }
 
     // MARK: Actions
 
     @objc private func toggleDock() { controller.toggleAllDocks() }
+    @objc private func toggleHideAllDocks() { controller.setDocksHeldHidden(!controller.docksHeldHidden) }
     @objc private func openJettyMenu() { controller.openJettyMenu() }
     @objc private func openSettings() { settingsWindow.show() }
     @objc private func checkForUpdates() { updateChecker.checkNow() }

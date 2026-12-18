@@ -57,6 +57,11 @@ struct AppearanceView: View {
                 ColorPicker("Indicator color", selection: jettyColorBinding($preferences.indicatorHex))
                 Toggle("Show name on hover", isOn: $preferences.showLabels)
                 Toggle("Accent glow on hover", isOn: $preferences.accentGlow)
+                Toggle("Dim hidden apps", isOn: $preferences.dimHiddenApps)
+                Toggle("Bounce apps while they open", isOn: $preferences.bounceWhileLaunching)
+                    .help("Shortcuts items bounce while their shortcut runs, too.")
+                Toggle("Show divider lines", isOn: $preferences.showDividerLines)
+                    .help("Off: dividers keep their gap but draw no line.")
             }
 
             Section("Retro flourishes") {
@@ -86,6 +91,7 @@ struct AppearanceView: View {
                 Picker("Icon style", selection: $preferences.trashIconStyle) {
                     ForEach(TrashIconStyle.allCases) { Text($0.displayName).tag($0) }
                 }
+                Toggle("Never show the Trash as full", isOn: $preferences.trashNeverLooksFull)
             }
 
             Section("Presets") {

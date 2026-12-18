@@ -20,9 +20,10 @@ enum DockTileGeometry {
 
     /// A tile's frame width for `edge`: a horizontal separator is a thin gap, the clock
     /// is `baseSize × clockWidthFactor` wide on horizontal docks only (on a vertical dock it
-    /// falls through to `baseSize × clock.tileWidthFactor`, ignoring the parameter),
-    /// everything else is `baseSize × kind.tileWidthFactor`. Height is always `baseSize`, so the caller
-    /// that needs an along/across split (`DockLayout.tileExtent`) derives it from this.
+    /// falls through to `baseSize × clock.tileWidthFactor`, ignoring the parameter), a
+    /// spacer on a vertical dock is `baseSize`, and everything else is
+    /// `baseSize × kind.tileWidthFactor`. Height comes from `frameHeight`; the caller
+    /// that needs an along/across split (`DockLayout.tileExtent`) derives it from both.
     ///
     /// `clockWidthFactor` is a parameter rather than a lookup because the two callers
     /// want different values from the same rule: the panel sizes against the clock's
@@ -33,8 +34,20 @@ enum DockTileGeometry {
         switch kind {
         case .separator: return edge.isHorizontal ? separatorExtent : baseSize
         case .clock where edge.isHorizontal: return baseSize * clockWidthFactor
+        // A spacer's gap runs along the dock, which on a vertical dock is its height
+        // (`frameHeight`); across a vertical dock it spans the ordinary tile width.
+        case .spacer, .smallSpacer: return edge.isHorizontal ? baseSize * kind.tileWidthFactor : baseSize
         default: return baseSize * kind.tileWidthFactor
         }
+    }
+
+    /// A tile's frame height for `edge`: `baseSize`, except a spacer on a vertical
+    /// dock, whose `tileWidthFactor` sets its length along the dock there too.
+    /// Everything else keeps its along extent at `baseSize` on vertical docks, which
+    /// is why a wide widget grows *across* a vertical dock rather than down it.
+    static func frameHeight(kind: DockItemKind, baseSize: CGFloat, edge: DockEdge) -> CGFloat {
+        guard kind.isSpacer, !edge.isHorizontal else { return baseSize }
+        return baseSize * kind.tileWidthFactor
     }
 
     /// Padding on the edge-facing side only, in the order SwiftUI's `EdgeInsets` takes.

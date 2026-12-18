@@ -22,6 +22,32 @@ final class CodableModelTests: XCTestCase {
         XCTAssertEqual(decoded, doc)
     }
 
+    func testNewItemKindsRoundTrip() throws {
+        var doc = DockDocument()
+        doc.items = [
+            DockItem.shortcut(.init(name: "Backup", identifier: "0E1E2E3E-1111-4222-8333-944445555666")),
+            DockItem.shortcut(.init(name: "Untracked", identifier: nil)),
+            DockItem(kind: .spacer),
+            DockItem(kind: .smallSpacer),
+        ]
+        let data = try JSONEncoder().encode(doc)
+        let decoded = try JSONDecoder().decode(DockDocument.self, from: data)
+        XCTAssertEqual(decoded, doc)
+        XCTAssertEqual(decoded.items[0].shortcutIdentifier, "0E1E2E3E-1111-4222-8333-944445555666")
+        XCTAssertNil(decoded.items[1].shortcutIdentifier)
+    }
+
+    func testItemsWithoutShortcutFieldsStillDecode() throws {
+        // Every document written before Shortcuts items existed.
+        let json = Data("""
+        { "kind": "url", "displayName": "Docs", "url": "https://example.com" }
+        """.utf8)
+        let item = try JSONDecoder().decode(DockItem.self, from: json)
+        XCTAssertEqual(item.kind, .url)
+        XCTAssertNil(item.shortcutName)
+        XCTAssertNil(item.shortcutIdentifier)
+    }
+
     func testDockDocumentDecodesEmptyObjectToDefaults() throws {
         let decoded = try JSONDecoder().decode(DockDocument.self, from: Data("{}".utf8))
         XCTAssertEqual(decoded.version, DockDocument.currentVersion)
@@ -53,6 +79,20 @@ final class CodableModelTests: XCTestCase {
         let doc = try JSONDecoder().decode(DockDocument.self, from: json)
         XCTAssertEqual(doc.items.count, 2)
         XCTAssertEqual(doc.items.map(\.kind), [.application, .clock])
+    }
+
+    func testDropsTilesThatOnlyExistAtRuntime() throws {
+        // Minimized-window and Handoff tiles stand for live state; a hand-edited or
+        // imported file that names one must not pin a tile that can never work.
+        let json = Data("""
+        { "version": 2, "items": [
+            { "kind": "minimizedWindow" },
+            { "kind": "handoff", "displayName": "Safari" },
+            { "kind": "clock" }
+        ] }
+        """.utf8)
+        let doc = try JSONDecoder().decode(DockDocument.self, from: json)
+        XCTAssertEqual(doc.items.map(\.kind), [.clock])
     }
 
     func testDecodesLossilyDroppingUnknownAnchorEdge() throws {

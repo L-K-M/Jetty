@@ -19,6 +19,8 @@ struct DockTile: Identifiable {
     var itemID: UUID?
     var isRunning: Bool
     var isActive: Bool
+    /// The running app is hidden (⌘H), so the tile can dim.
+    var isHidden: Bool = false
     /// Process id for a running-only tile, so a bundle-less app can still be activated
     /// by PID when there's no bundle id or app URL (ISSUE-1).
     var pid: pid_t?
@@ -26,6 +28,11 @@ struct DockTile: Identifiable {
     var customIconPath: String?
     /// For `.folder` tiles, how the stack popover presents its contents (MF-2).
     var folderDisplay: FolderStackStyle?
+    /// For `.shortcut` tiles, the shortcut to run (see `DockItem.shortcutName`).
+    var shortcutName: String? = nil
+    var shortcutIdentifier: String? = nil
+    /// The window a `.minimizedWindow` tile stands for (`CGWindowID`).
+    var windowID: UInt32? = nil
 
     #if canImport(AppKit)
     /// Resolved lazily by `DockModel`; the pure merge leaves it nil.
@@ -39,6 +46,9 @@ struct DockTile: Identifiable {
     /// renderer to hand an image to. The default below is what lets the portable
     /// merge construct a tile without naming the field.
     var icon: NSImage? = nil
+    /// A `.minimizedWindow` tile's picture of the window, when Screen Recording allows
+    /// one; `icon` is then the app's icon, drawn as a badge.
+    var thumbnail: NSImage? = nil
     #endif
 
     /// Icon-cache key: the tile id plus the custom-icon path, so changing (or

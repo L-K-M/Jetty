@@ -214,6 +214,36 @@ final class DockLayoutTests: XCTestCase {
                           DockLayout.labelHeadroom(iconSize: 64))
     }
 
+    func testLaunchBounceHeadroomStacksOnMagnification() {
+        let bounce = 52 * DockLayout.launchBounceFactor
+        // Unmagnified: just the bounce.
+        XCTAssertEqual(DockLayout.launchBounceHeadroom(iconSize: 52, magnification: 1), bounce, accuracy: 0.001)
+        // The clicked tile is usually magnified under the pointer, so the bounce
+        // rides on top of the magnified icon: 52 × 0.5 + bounce.
+        XCTAssertEqual(DockLayout.launchBounceHeadroom(iconSize: 52, magnification: 1.5), 26 + bounce, accuracy: 0.001)
+        // Magnification below 1 never shrinks it.
+        XCTAssertEqual(DockLayout.launchBounceHeadroom(iconSize: 52, magnification: 0.5), bounce, accuracy: 0.001)
+    }
+
+    /// The bounce is a pure function of time since the launch began, so the tile view
+    /// can stop it by no longer asking (the `repeatForever` it replaced kept bobbing).
+    func testLaunchBounceLiftRisesAndReturnsToRest() {
+        let half = DockLayout.launchBounceDuration
+        XCTAssertEqual(DockLayout.launchBounceLift(elapsed: 0), 0, accuracy: 0.0001)
+        XCTAssertEqual(DockLayout.launchBounceLift(elapsed: half), 1, accuracy: 0.0001)
+        XCTAssertEqual(DockLayout.launchBounceLift(elapsed: 2 * half), 0, accuracy: 0.0001)
+        XCTAssertEqual(DockLayout.launchBounceLift(elapsed: 3 * half), 1, accuracy: 0.0001)
+        // Halfway up, the curve is halfway: it eases rather than jumping.
+        XCTAssertEqual(DockLayout.launchBounceLift(elapsed: half / 2), 0.5, accuracy: 0.0001)
+        // A clock that steps backwards rests the tile instead of sinking it.
+        XCTAssertEqual(DockLayout.launchBounceLift(elapsed: -0.2), 0, accuracy: 0.0001)
+        for step in 0...40 {
+            let lift = DockLayout.launchBounceLift(elapsed: Double(step) * 0.037)
+            XCTAssertGreaterThanOrEqual(lift, 0)
+            XCTAssertLessThanOrEqual(lift, 1)
+        }
+    }
+
     func testClockZoomHeadroom() {
         // No zoom → no headroom: the face already fits inside the resting strip.
         XCTAssertEqual(DockLayout.clockZoomHeadroom(iconSize: 52, padding: 10, zoom: 1.0), 0, accuracy: 0.001)

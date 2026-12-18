@@ -131,6 +131,12 @@ Remaining:
 - Explain denied Finder Automation and restore prior focus on success, cancel, or error.
 - Publish state for the accessibility work tracked in H7 (e.g. "N items" when the
   probe is readable; the icon itself no longer carries state information).
+- Dropping one volume of a multi-volume external disk on the Trash ejects the whole
+  disk, unmounting the other volumes without asking (`VolumeEjector`: ejectable or
+  removable media get `.allPartitionsAndEjectDisk`). Finder asks whether to eject
+  only that volume or all of them. Finding the sibling volumes needs DiskArbitration
+  (`DADiskCopyWholeDisk`); a busy sibling makes the whole eject fail with an alert, so
+  nothing is lost meanwhile.
 
 Add dependency-injected watcher, volume, probe, partial-move, permission, and
 event-to-scan-count tests. Device-test home and external Trash, vnode replacement, mount/unmount,
@@ -527,8 +533,8 @@ Highest-value ideas and dependent follow-ons:
 - Where Is My Dock edge pulses, one-time wake/display-recovery breathing, and an
   opt-in stuck-dock self-heal watchdog; use an edge-reveal heat map only as a diagnostic
   tool rather than background telemetry.
-- Finder-style spring-loaded stack folders, last-hover spatial memory, command-hover
-  path reveal, and bounce-on-launch.
+- Finder-style spring-loaded stack folders, last-hover spatial memory, and
+  command-hover path reveal.
 - Continuous overflow zoom with hysteresis, temporary Option-hover face zoom, animated
   CRT flicker, and accessible Color Time narration.
 - Window close controls, drag-out transient widgets, per-Space tile filters, and later
@@ -576,6 +582,105 @@ pairwise matrix unless a full cross-product is required for a release blocker.
   and Differentiate Without Color.
 - Window names/thumbnails with no permission and each permission independently granted;
   minimized windows; rapid hover; and close during capture.
+- Click actions: every app action for click, ⌥, ⇧, ⌘ and ⌥⌘ on an app that is
+  frontmost, in the background, hidden, minimized-only and not running. Reopen on an
+  app with no windows (Finder, Safari) opens one; Hide Previous and Hide Others never
+  hide the dock or Settings, and hide nothing when the launch fails (a deleted app).
+  A pinned Jetty Prime tile set to Hide does nothing. ⌘-click on an app without a
+  bundle brings it forward. Every folder action, including Show Contents over a
+  stack that pointing already opened: the stack stays put with its open subfolder,
+  and Do Nothing leaves it open too. A click on another tile still closes it.
+- Hidden and opening apps: with Dim hidden apps on, ⌘H dims the tile and showing the
+  app restores it. A pinned app opened from the dock, Finder or Spotlight bounces on
+  every edge until it finishes launching, then settles without bobbing on (macOS 14
+  and later too), including while magnified under the pointer, with magnification
+  and labels off, and in the overflow state (pulse). A menu-bar app stops when it
+  has launched, not after 30 seconds. An app that isn't pinned has no tile yet and
+  doesn't bounce. A launch that fails stops bouncing; Reduce Motion pulses instead.
+  Clicks just past the dock's edge reach the window behind it whenever no tile is
+  bouncing.
+- Shortcuts, spacers and dividers: Add ▸ Shortcut… lists your shortcuts (and says so
+  when there are none); a click runs the shortcut with no Automation prompt and the
+  tile bounces until it finishes; a shortcut renamed in Shortcuts still runs; one that
+  fails, or whose dialog you cancel, shows the alert; ⌘-click and Edit in Shortcuts
+  open it. Spacers and Small Spacers on all four edges, magnified and in the overflow
+  state; Show divider lines off keeps the gap; right-click removes a divider or
+  spacer; two Trash tiles both open, take drops and show full. A double-click runs a
+  shortcut once; Run Shortcut in the menu runs it again on purpose. After the failure
+  alert, the app you were in has focus again (also after a failed eject). A shortcut
+  named with `+` or starting with `-` opens and runs. Downgrade: with a spacer or
+  shortcut in the dock, v1.8.0 opens it read-only and quitting it leaves `dock.json`
+  untouched; without them, v1.8.0 can still edit the dock.
+- Trash drops and spring-loading: a USB stick, an SD card, a mounted disk image and a
+  network share dropped on the Trash eject (the stick and image disappear from Finder
+  and Disk Utility); a volume with an open file shows the alert; Macintosh HD beeps
+  and stays; files dropped with a volume still go to the Trash. A file dragged over a
+  folder tile opens it in Finder after the system delay, not when only passing over;
+  never with spring-loading off in System Settings; dropping before the delay still
+  pins as before.
+- Never show the Trash as full: the can stays empty with files in the Trash, on every
+  Trash tile and icon style, and fills again when turned off.
+- Hiding: with Shift held, the pointer at the edge and a file drag to the edge don't
+  reveal the dock (and a reveal pending during the delay is dropped); off in General,
+  Shift no longer matters; a toggle hotkey that includes Shift still reveals. Hide All
+  Docks hides every display's dock, keeps them hidden at the edge, with auto-hide
+  off, after a display is plugged in and after a settings change; Toggle Dock, the
+  hotkey and the Shortcuts actions (Hide, Show, Toggle Docks; listed in the Shortcuts
+  app after one launch) behave as named, with Jetty Prime running and not running.
+- Running apps: Order opened and Name reorder the running-only tiles live; Don't Show
+  When Running removes the tile at once and adds the app to Settings ▸ General; Show
+  Again brings it back while it runs; an excluded app that is pinned keeps its tile
+  and dot.
+- Layout files: Items ▸ Layout ▸ Export… then Import… on another user account puts
+  folders and custom icons from the first home folder in the second's; moving an
+  imported folder in Finder keeps its tile working (fresh bookmark); a theme or
+  `dock.json` is refused as not a layout; Cancel changes nothing; a layout edited to
+  hold an unknown item kind says how many items are left out.
+- Handoff: with Accessibility and Handoff on in System Settings, using Safari on an
+  iPhone near the Mac shows a Safari tile with a device badge before minimized windows
+  within about 5 s; clicking it opens the page on the Mac; it goes when the phone
+  stops offering it. If no tile appears, check the Handoff tile's subrole in
+  Accessibility Inspector (the reader matches subroles that mention Handoff).
+- Dock menu items: with Accessibility, right-clicking running Safari, Music and
+  Terminal shows their own Dock menu items first, then a separator and Jetty
+  Prime's items; the macOS Dock's menu flashes at most briefly and closes again,
+  also while the macOS Dock is hidden and with Reserve space on; choosing an item
+  does what it does in the macOS Dock; a disabled item shows dimmed; VoiceOver's
+  action list for a tile never opens the Dock's menu. Without Accessibility, no
+  extra items and no prompt.
+- Minimized windows: with Accessibility, ⌘M, the yellow button and Window ▸ Minimize
+  each add a tile before a trailing Trash within a moment, with the window's picture
+  when Screen Recording is granted and the app's icon with a window badge otherwise;
+  no Screen Recording prompt appears. Click restores and raises that window,
+  ⌥-click restores the app's windows, ⌥⌘-click restores all; restoring from the app
+  (Window menu) removes the tile. Quitting an app removes its tiles; tiles keep their
+  order across rescans. Without Accessibility, no tiles and no prompt. Turning the
+  option off removes them at once.
+- Reserve space (dock at the bottom, left and right of the main display): the macOS
+  Dock comes back once at Jetty Prime's edge and icon size, maximized and zoomed
+  windows stop at the dock, the dock stays shown in the strip with the band covering
+  the rest, a click on the band does nothing, and the macOS Dock can't be reached.
+  Dragging the icon-size slider restarts the Dock once, after you let go. A dock at
+  the top hides the macOS Dock as before. Pushing the pointer to the bottom of
+  another display (separate Spaces) moves the macOS Dock there, and the band
+  follows. Full-screen apps show no band. Moving the main display's dock to another
+  edge in Displays moves the macOS Dock there too (to the top, or turning that dock
+  off, hides it). Off, Restore System Dock and Quit bring back your own Dock
+  position, size, magnification and auto-hide; Force Quit with it on and a relaunch
+  with it off hides the macOS Dock again in your own position and size.
+- Hide during Game Mode: a game from the App Store (or any app whose category is a
+  game) in full screen hides every dock, also with auto-hide off, and the edge
+  doesn't reveal it; the toggle hotkey still does. Leaving full screen, switching to
+  another app or quitting the game brings back an always-shown dock. A game in a
+  window, a full-screen video player and a game with `LSSupportsGameMode` false
+  change nothing. With Game Mode's menu-bar icon showing, the docks are hidden.
+- Show Dock icon: on, Jetty Prime appears in ⌘-Tab, the macOS Dock (with Restore
+  System Dock) and its own dock's running apps, at launch too; clicking its tile opens
+  Settings, and its menu offers Settings… and Quit Jetty Prime only (no Hide, no
+  Force Quit, no Dock menu items, no window preview); closing Settings keeps the icon.
+  Off with Settings open, the icon
+  stays until Settings closes; off with Settings closed, it goes at once. The Show,
+  Hide and Toggle Dock Icon actions in Shortcuts do the same and are saved.
 - Signed release: mount the DMG, inspect contents, verify Team ID, entitlements,
   notarization, and quarantine; update; normal quit restore; force-termination recovery.
 - Jetty Prime naming (display name only; the bundle is still Jetty.app): About, both
@@ -589,8 +694,11 @@ pairwise matrix unless a full cross-product is required for a release blocker.
   Restore System Dock path and revalidate every OS update.
 - Optional private APIs can drift. Keep them isolated, opt-in, dynamically resolved, and
   fail-closed.
-- Do not reserve screen space or move other applications' windows.
+- Do not move other applications' windows. Reserve screen space only through the
+  macOS Dock, as an opt-in, and restore every Dock default it changes.
 - Do not add a global key monitor or event tap to the core path.
+- Keep the features that read the macOS Dock or need Accessibility opt-in, isolated
+  and fail-closed.
 - Keep dock and ordinary child panels nonactivating; only Jetty Menu performs its
   deliberate focus handoff.
 - Keep Liquid Glass gated to macOS 26 with an accessible fallback.

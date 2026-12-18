@@ -47,6 +47,33 @@ final class DockTileGeometryTests: XCTestCase {
         }
     }
 
+    func testSpacersRunAlongTheDockOnBothAxes() {
+        // Horizontal: the spacer's factor is its width, its height the base square.
+        XCTAssertEqual(DockLayout.tileExtent(kind: .spacer, baseSize: 64, edge: .bottom).along, 64)
+        XCTAssertEqual(DockLayout.tileExtent(kind: .smallSpacer, baseSize: 64, edge: .top).along, 32)
+        XCTAssertEqual(DockLayout.tileExtent(kind: .smallSpacer, baseSize: 64, edge: .top).across, 64)
+        // Vertical: unlike every other kind (see the next test), the factor still sets
+        // the length along the dock, so a small spacer is half a tile tall there.
+        for edge in [DockEdge.left, .right] {
+            let small = DockLayout.tileExtent(kind: .smallSpacer, baseSize: 64, edge: edge)
+            XCTAssertEqual(small.along, 32, "edge \(edge)")
+            XCTAssertEqual(small.across, 64, "edge \(edge)")
+            XCTAssertEqual(DockTileGeometry.frameWidth(kind: .smallSpacer, baseSize: 64, edge: edge,
+                                                       clockWidthFactor: zoomedClock), 64)
+            XCTAssertEqual(DockTileGeometry.frameHeight(kind: .smallSpacer, baseSize: 64, edge: edge), 32)
+        }
+    }
+
+    func testOnlySpacersChangeTheFrameHeight() {
+        for kind in [DockItemKind.application, .separator, .clock, .nowPlaying, .shortcut] {
+            for edge in [DockEdge.bottom, .left] {
+                XCTAssertEqual(DockTileGeometry.frameHeight(kind: kind, baseSize: 64, edge: edge), 64,
+                               "edge \(edge), kind \(kind)")
+            }
+        }
+        XCTAssertEqual(DockTileGeometry.frameHeight(kind: .smallSpacer, baseSize: 64, edge: .bottom), 64)
+    }
+
     func testEdgePaddingLandsOnTheEdgeFacingSideOnly() {
         XCTAssertEqual(DockTileGeometry.edgePadding(edge: .bottom, padding: 7),
                        DockTileGeometry.EdgePadding(bottom: 7))

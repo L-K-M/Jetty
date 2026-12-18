@@ -4,8 +4,9 @@ import UniformTypeIdentifiers
 import PictKit
 
 /// Manage the dock's pinned items: reorder, remove, and add apps / files / folders /
-/// links and the built-in tiles (separator, clock, Trash, Jetty Menu). Running apps
-/// that aren't pinned appear automatically and aren't listed here. See PLAN.md §7.
+/// links / shortcuts and the built-in tiles (separator, spacers, clock, Trash, Jetty
+/// Menu), and save or load them as a layout file. Running apps that aren't pinned
+/// appear automatically and aren't listed here. See PLAN.md §7.
 struct ItemsView: View {
     @ObservedObject var store: DockStore
     @State private var selection: Set<UUID> = []
@@ -38,8 +39,11 @@ struct ItemsView: View {
                     Button("Application…") { addApplication() }
                     Button("File or Folder…") { addFileOrFolder() }
                     Button("Link…") { addLink() }
+                    Button("Shortcut…") { addShortcut() }
                     Divider()
                     Button("Separator") { store.addItem(DockItem(kind: .separator)) }
+                    Button("Spacer") { store.addItem(DockItem(kind: .spacer)) }
+                    Button("Small Spacer") { store.addItem(DockItem(kind: .smallSpacer)) }
                     Button("Clock") { store.addItem(DockItem(kind: .clock, displayName: "Clock")) }
                     Button("Jetty Menu") { store.addItem(DockItem(kind: .jettyMenu, displayName: "Jetty Menu")) }
                     Button("Running Apps") {
@@ -60,6 +64,11 @@ struct ItemsView: View {
                     }
                 }
                 .frame(width: 100)
+                Menu("Layout") {
+                    Button("Export…") { exportLayout() }
+                    Button("Import…") { importLayout() }
+                }
+                .frame(width: 100)
                 Spacer()
                 Text("Drag to reorder · swipe or ⌫ to remove").font(.caption).foregroundStyle(.secondary)
             }
@@ -75,7 +84,7 @@ struct ItemsView: View {
             Text(item.kind.rawValue).font(.caption).foregroundStyle(.secondary)
         }
         .contextMenu {
-            if item.kind != .separator && item.kind != .runningApps {
+            if !item.kind.isLayoutOnly && item.kind != .runningApps {
                 Button("Rename…") { renameItem(item) }
                 if supportsCustomIcon(item) {
                     Button("Set Custom Icon…") { setCustomIcon(item) }
@@ -161,6 +170,13 @@ struct ItemsView: View {
     private func defaultIcon(for item: DockItem) -> some View {
         switch effectiveKind(item) {
         case .separator: Image(systemName: "minus")
+        case .spacer, .smallSpacer: Image(systemName: "rectangle.dashed")
+        case .shortcut:
+            if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: DockModel.shortcutsBundleID) {
+                Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().scaledToFit()
+            } else {
+                Image(systemName: "bolt.fill")
+            }
         case .clock: Image(systemName: "clock")
         case .jettyMenu: Image(systemName: "square.grid.2x2.fill")
         case .trash: Image(systemName: "trash")
@@ -227,6 +243,9 @@ struct ItemsView: View {
         if !item.displayName.isEmpty { return item.displayName }
         switch item.kind {
         case .separator: return "Separator"
+        case .spacer: return "Spacer"
+        case .smallSpacer: return "Small Spacer"
+        case .shortcut: return item.shortcutName ?? "Shortcut"
         default: return item.url?.deletingPathExtension().lastPathComponent ?? item.kind.rawValue
         }
     }
@@ -290,6 +309,138 @@ struct ItemsView: View {
 
         guard let url = ItemsView.normalizedLinkURL(from: field.stringValue) else { return }
         store.addItem(DockItem.fromLink(url))
+    }
+
+    /// Lists the user's shortcuts (off the main thread: the tool takes a moment),
+    /// then asks which one to pin. Clicking the tile runs it.
+    private func addShortcut() {
+        DispatchQueue.global(qos: .userInitiated).async {
+            let result = ShortcutsCLI.list()
+            DispatchQueue.main.async { chooseShortcut(from: result) }
+        }
+    }
+
+    private func chooseShortcut(from result: Result<[ShortcutsCLI.Shortcut], ShortcutsCLI.Failure>) {
+        let alert = NSAlert()
+        let shortcuts: [ShortcutsCLI.Shortcut]
+        switch result {
+        case .failure(let failure):
+            alert.messageText = "Couldn't list your shortcuts"
+            alert.informativeText = failure.message
+            alert.runModal()
+            return
+        case .success(let list) where list.isEmpty:
+            alert.messageText = "You have no shortcuts yet"
+            alert.informativeText = "Make one in the Shortcuts app, then add it here."
+            alert.runModal()
+            return
+        case .success(let list):
+            shortcuts = list
+        }
+
+        alert.messageText = "Add a Shortcut"
+        alert.informativeText = "Clicking the tile runs the shortcut. ⌘-click opens it in Shortcuts."
+        alert.addButton(withTitle: "Add")
+        alert.addButton(withTitle: "Cancel")
+        let popUp = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 280, height: 26), pullsDown: false)
+        // One menu item per shortcut, even when two share a name: `addItems(withTitles:)`
+        // would merge them and shift every index after the repeat.
+        for shortcut in shortcuts {
+            popUp.menu?.addItem(withTitle: shortcut.name, action: nil, keyEquivalent: "")
+        }
+        popUp.selectItem(at: 0)
+        alert.accessoryView = popUp
+
+        guard alert.runModal() == .alertFirstButtonReturn,
+              shortcuts.indices.contains(popUp.indexOfSelectedItem) else { return }
+        store.addItem(DockItem.shortcut(shortcuts[popUp.indexOfSelectedItem]))
+    }
+
+    // MARK: Layout files
+
+    /// Saves the dock's items to a file to keep or take to another Mac.
+    private func exportLayout() {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.json]
+        panel.nameFieldStringValue = "Jetty Prime Layout.json"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        // Write where each item is now: its bookmark follows a moved file, but the
+        // stored path only catches up when the tile is next used.
+        let file = LayoutFile(items: store.items,
+                              homeDirectory: FileManager.default.homeDirectoryForCurrentUser.path,
+                              currentURL: { BookmarkResolver.resolve($0)?.url })
+        do {
+            try file.encoded().write(to: url, options: .atomic)
+        } catch {
+            showAlert("Couldn't export the layout", details: error.localizedDescription)
+        }
+    }
+
+    /// Replaces the dock's items with a file's, after asking. Paths in the exporter's
+    /// home folder move to this user's, and items on disk get fresh bookmarks, as
+    /// items added with Add do.
+    private func importLayout() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json]
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let name = url.lastPathComponent
+
+        let file: LayoutFile
+        do {
+            file = try LayoutFile.read(Data(contentsOf: url))
+        } catch LayoutFile.ReadError.notALayout {
+            showAlert("“\(name)” isn't a Jetty Prime layout",
+                      details: "Choose a file saved with Layout ▸ Export…")
+            return
+        } catch {
+            showAlert("Couldn't read “\(name)”", details: error.localizedDescription)
+            return
+        }
+
+        // Emptying the dock is never what an import is for.
+        guard !file.items.isEmpty else {
+            showAlert("“\(name)” has no items Jetty Prime can use",
+                      details: file.skippedItemCount > 0
+                          ? "Its items need a newer version of Jetty Prime."
+                          : "The layout in the file is empty.")
+            return
+        }
+
+        let confirm = NSAlert()
+        confirm.messageText = "Replace your dock's items?"
+        var details = "Your current items will be replaced by the \(Self.itemCount(file.items.count)) "
+            + "in “\(name)”. To keep them, export them first."
+        switch file.skippedItemCount {
+        case 0: break
+        case 1: details += " 1 item in the file needs a newer version of Jetty Prime and will be left out."
+        case let skipped: details += " \(skipped) items in the file need a newer version of Jetty Prime and will be left out."
+        }
+        confirm.informativeText = details
+        confirm.addButton(withTitle: "Replace")
+        confirm.addButton(withTitle: "Cancel")
+        guard confirm.runModal() == .alertFirstButtonReturn else { return }
+
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let items = file.items(forHomeDirectory: home).map { item -> DockItem in
+            guard let url = item.url, url.isFileURL else { return item }
+            var copy = item
+            copy.bookmark = BookmarkResolver.bookmark(for: url)
+            return copy
+        }
+        selection.removeAll()
+        store.setItems(items)
+    }
+
+    private static func itemCount(_ count: Int) -> String {
+        count == 1 ? "1 item" : "\(count) items"
+    }
+
+    private func showAlert(_ message: String, details: String) {
+        let alert = NSAlert()
+        alert.messageText = message
+        alert.informativeText = details
+        alert.runModal()
     }
 
     /// Normalizes user-typed link text into a URL, prepending `https://` when the text

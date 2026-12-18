@@ -14,6 +14,9 @@ struct DockTileView: View {
     let scale: CGFloat
     let isHovered: Bool
     let isUnresponsive: Bool
+    /// The app is opening (`DockModel.isLaunching`), so the tile bounces
+    /// (Appearance ▸ Bounce apps while they open).
+    var isLaunching: Bool = false
     /// The edge this dock is anchored to (from the panel's anchor, not the global
     /// preference) so per-display docks with different edges lay out correctly (BUG-4).
     let edge: DockEdge
@@ -21,6 +24,9 @@ struct DockTileView: View {
     /// state, where the scroll viewport would clip the oversize face (the same
     /// reason magnification is suspended there).
     var allowsClockZoom: Bool = true
+    /// Whether an opening app may bounce out of the strip. Off in the overflow-scroll
+    /// state for the same reason as `allowsClockZoom`; the tile pulses instead.
+    var allowsLaunchBounce: Bool = true
     /// Whether this tile has its own file-drop action (app opens files, Trash deletes).
     /// Other tiles still let the dock background pin drops, but don't show as targets.
     var acceptsFileDrop: Bool = false
@@ -28,13 +34,18 @@ struct DockTileView: View {
     var onTap: () -> Void
     var onHoverChanged: (Bool) -> Void
     var onDropURLs: ([URL]) -> Void
-    var contextActions: () -> [DockContextAction]
+    /// A file drag entered or left the tile (whether or not it takes the drop).
+    var onDropTargetChanged: (Bool) -> Void = { _ in }
+    var contextActions: (DockContextAction.Purpose) -> [DockContextAction]
     var onContextMenuPresentationChanged: (Bool) -> Void
 
     @State private var isDropTargeted = false
     @State private var isPrimaryPressed = false
     @State private var actionPulse = false
     @State private var dropAcceptedPulse = false
+    /// When this tile started showing as opening; the bounce (or pulse) is a function
+    /// of the time since. Nil while the tile isn't opening.
+    @State private var launchStart: Date?
 
     var body: some View {
         visual
@@ -59,7 +70,7 @@ struct DockTileView: View {
                 DockContextMenuSource(
                     edge: edge,
                     dockThickness: baseSize + 2 * DockView.padding,
-                    actions: contextActions,
+                    actions: { contextActions(.menu) },
                     onPresentationChanged: onContextMenuPresentationChanged,
                     onPrimaryPressChanged: { pressed in
                         isPrimaryPressed = isActionable && pressed
@@ -69,9 +80,9 @@ struct DockTileView: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(accessibilityLabel)
             .accessibilityValue(accessibilityValue)
-            .accessibilityAddTraits(tile.kind == .separator ? [] : .isButton)
+            .accessibilityAddTraits(tile.kind.isLayoutOnly ? [] : .isButton)
             .accessibilityActions {
-                ForEach(contextActions().filter { !$0.isSeparator }) { action in
+                ForEach(contextActions(.accessibility).filter { !$0.isSeparator }) { action in
                     Button(role: action.isDestructive ? .destructive : nil) {
                         action.action?()
                     } label: {
@@ -89,25 +100,41 @@ struct DockTileView: View {
             .animation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.55),
                        value: dropAcceptedPulse)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: isDropTargeted)
+            .onAppear { launchStart = showsLaunch ? Date() : nil }
+            .onChange(of: showsLaunch) { launching in launchStart = launching ? Date() : nil }
+            .onChange(of: isDropTargeted) { targeted in onDropTargetChanged(targeted) }
     }
 
     /// The icon (or widget) with its magnification scale, indicator, and label. The
     /// active-app glow is drawn by `DockView` *inside* the clipped glass strip (so it
     /// can't bloom past the dock's edges), not here on the icon.
     private var visual: some View {
-        content
-            .frame(width: tileWidth, height: baseSize)
-            .scaleEffect(scale, anchor: scaleAnchor)
-            .scaleEffect(isPrimaryPressed && !reduceMotion ? 0.94 : 1,
-                         anchor: scaleAnchor)
-            .brightness(isPrimaryPressed ? -0.10 : 0)
-            // Behind the icon, not over it: an overlay darkened the icon and drew
-            // the stroke across its edges (the system Dock's pressed look sits
-            // *under* the icon). The `brightness` dim above keeps the feedback.
-            .background { pressedHighlight }
-            .overlay(alignment: .topTrailing) { unresponsiveBadge }
-            .overlay(alignment: indicatorAlignment) { indicator }
-            .overlay(alignment: labelAlignment) { label }
+        // The bounce is computed from the time since the launch began, redrawn each
+        // frame only while the tile is opening. Not a `repeatForever` animation:
+        // setting the value back doesn't reliably cancel one (newer SwiftUI runs the
+        // new animation alongside the repeating one), so the icon kept bobbing after
+        // the app had opened. Nothing here outlives the launch.
+        TimelineView(.animation(minimumInterval: nil, paused: launchStart == nil)) { timeline in
+            let lift = launchLift(at: timeline.date)
+            content
+                .opacity(iconOpacity(lift: lift))
+                .frame(width: tileWidth, height: tileHeight)
+                .scaleEffect(scale, anchor: scaleAnchor)
+                .scaleEffect(isPrimaryPressed && !reduceMotion ? 0.94 : 1,
+                             anchor: scaleAnchor)
+                // The indicator and label overlays below stay put: only the icon bounces.
+                .offset(launchBounceOffset(lift: lift))
+                // Settle back to rest when the launch ends instead of snapping mid-bounce.
+                .animation(.easeOut(duration: 0.15), value: launchStart == nil)
+                .brightness(isPrimaryPressed ? -0.10 : 0)
+                // Behind the icon, not over it: an overlay darkened the icon and drew
+                // the stroke across its edges (the system Dock's pressed look sits
+                // *under* the icon). The `brightness` dim above keeps the feedback.
+                .background { pressedHighlight }
+                .overlay(alignment: .topTrailing) { unresponsiveBadge }
+                .overlay(alignment: indicatorAlignment) { indicator }
+                .overlay(alignment: labelAlignment) { label }
+        }
     }
 
     /// Padding added on the edge-facing side only, turning the gap between the icon and
@@ -121,6 +148,7 @@ struct DockTileView: View {
     private var accessibilityLabel: String {
         switch tile.kind {
         case .separator: return "Separator"
+        case .spacer, .smallSpacer: return "Spacer"
         case .clock: return "Clock"
         case .battery: return "Battery"
         case .systemMonitor: return "System monitor"
@@ -130,17 +158,25 @@ struct DockTileView: View {
         case .nowPlaying: return "Now playing"
         case .jettyMenu: return "Jetty Menu"
         case .trash: return "Trash"
+        case .minimizedWindow: return "Minimized window: \(tile.displayName)"
+        case .handoff: return "Handoff: \(tile.displayName)"
         default: return tile.displayName.isEmpty ? "Dock item" : tile.displayName
         }
     }
 
     private var accessibilityValue: String {
-        guard tile.kind == .application, tile.isRunning else { return "" }
-        return isUnresponsive ? "Running, Not Responding" : "Running"
+        if tile.kind == .shortcut { return isLaunching ? "Running" : "" }
+        guard tile.kind == .application else { return "" }
+        if isLaunching { return "Opening" }
+        guard tile.isRunning else { return "" }
+        var states = ["Running"]
+        if tile.isHidden { states.append("Hidden") }
+        if isUnresponsive { states.append("Not Responding") }
+        return states.joined(separator: ", ")
     }
 
     private var isActionable: Bool {
-        tile.kind != .separator && tile.kind != .runningApps
+        !tile.kind.isLayoutOnly && tile.kind != .runningApps
     }
 
     @ViewBuilder
@@ -171,16 +207,60 @@ struct DockTileView: View {
         }
     }
 
+    // MARK: Hidden and opening apps
+
+    /// Whether to show this tile as opening: the app is launching (or the shortcut
+    /// is running) and the bounce is turned on.
+    private var showsLaunch: Bool {
+        isLaunching && preferences.bounceWhileLaunching
+    }
+
+    /// Opening apps bounce, unless Reduce Motion is on or the overflow-scroll
+    /// viewport would clip the bounce: then the icon pulses in place instead.
+    private var bouncesWhileLaunching: Bool {
+        showsLaunch && allowsLaunchBounce && !reduceMotion
+    }
+
+    private func iconOpacity(lift: CGFloat) -> Double {
+        if showsLaunch && !bouncesWhileLaunching { return 1 - (1 - Self.dimmedOpacity) * Double(lift) }
+        if tile.kind == .application && tile.isHidden && preferences.dimHiddenApps { return Self.dimmedOpacity }
+        return 1
+    }
+
+    private static let dimmedOpacity = 0.45
+
+    /// How far through a bounce the tile is at `date` (`DockLayout.launchBounceLift`).
+    private func launchLift(at date: Date) -> CGFloat {
+        guard let launchStart else { return 0 }
+        return DockLayout.launchBounceLift(elapsed: date.timeIntervalSince(launchStart))
+    }
+
+    /// Toward screen center, up to `DockLayout.launchBounceFactor` of the icon size; the
+    /// panel budgets the room for it (`DockLayout.launchBounceHeadroom`).
+    private func launchBounceOffset(lift: CGFloat) -> CGSize {
+        guard bouncesWhileLaunching else { return .zero }
+        let height = baseSize * DockLayout.launchBounceFactor * lift
+        switch edge {
+        case .bottom: return CGSize(width: 0, height: -height)
+        case .top: return CGSize(width: 0, height: height)
+        case .left: return CGSize(width: height, height: 0)
+        case .right: return CGSize(width: -height, height: 0)
+        }
+    }
+
+
     // MARK: Content per kind
 
     @ViewBuilder
     private var content: some View {
         switch tile.kind {
-        case .separator:
+        case .separator where preferences.showDividerLines:
             Rectangle()
                 .fill(Color.primary.opacity(0.18))
                 .frame(width: edge.isHorizontal ? 1 : baseSize * 0.5,
                        height: edge.isHorizontal ? baseSize * 0.5 : 1)
+        case .separator, .spacer, .smallSpacer:
+            Color.clear
         case .clock:
             ClockWidgetView(preferences: preferences, height: baseSize, edge: edge,
                             allowsZoom: allowsClockZoom)
@@ -202,9 +282,52 @@ struct DockTileView: View {
             Image(systemName: JettyMenuGlyph.resolved(preferences.jettyMenuSymbol))
                 .resizable().scaledToFit().padding(baseSize * 0.18)
                 .foregroundStyle(preferences.glyphColor)
+        case .minimizedWindow:
+            minimizedWindowImage
+        case .handoff:
+            handoffImage
         default:
             iconImage
         }
+    }
+
+    /// A minimized window, as in the macOS Dock: a picture of the window with its app's
+    /// icon in the corner. Without Screen Recording, the app's icon with a window badge.
+    @ViewBuilder
+    private var minimizedWindowImage: some View {
+        let badge = baseSize * 0.42
+        if let thumbnail = tile.thumbnail {
+            Image(nsImage: thumbnail).resizable().scaledToFit()
+                .padding(baseSize * 0.08)
+                .shadow(color: .black.opacity(0.3), radius: 1.5, y: 1)
+                .overlay(alignment: .bottomTrailing) {
+                    if let icon = tile.icon {
+                        Image(nsImage: icon).resizable().scaledToFit().frame(width: badge, height: badge)
+                    }
+                }
+        } else {
+            iconImage
+                .overlay(alignment: .bottomTrailing) {
+                    Image(systemName: "macwindow")
+                        .resizable().scaledToFit()
+                        .frame(width: badge * 0.6, height: badge * 0.6)
+                        .padding(3)
+                        .background(Circle().fill(.regularMaterial))
+                }
+        }
+    }
+
+    /// A Handoff offer, as in the macOS Dock: the app with a device badge.
+    private var handoffImage: some View {
+        let badge = baseSize * 0.42
+        return iconImage
+            .overlay(alignment: .topTrailing) {
+                Image(systemName: "iphone")
+                    .resizable().scaledToFit()
+                    .frame(width: badge * 0.6, height: badge * 0.6)
+                    .padding(3)
+                    .background(Circle().fill(.regularMaterial))
+            }
     }
 
     @ViewBuilder
@@ -223,6 +346,8 @@ struct DockTileView: View {
         case .folder: return "folder.fill"
         case .url: return "globe"
         case .file: return "doc.fill"
+        case .shortcut: return "bolt.fill"
+        case .handoff: return "laptopcomputer.and.iphone"
         default: return "app.dashed"
         }
     }
@@ -287,7 +412,7 @@ struct DockTileView: View {
     @ViewBuilder
     private var label: some View {
         if isHovered && preferences.showLabels && !tile.displayName.isEmpty
-            && tile.kind != .separator && tile.kind != .clock {
+            && !tile.kind.isLayoutOnly && tile.kind != .clock {
             Text(tile.displayName)
                 .font(.caption2)
                 .padding(.horizontal, 6).padding(.vertical, 2)
@@ -368,6 +493,12 @@ struct DockTileView: View {
             clockWidthFactor: DockLayout.clockTileWidthFactor(
                 zoom: allowsClockZoom ? CGFloat(preferences.effectiveClockZoom) : 1,
                 face: preferences.clockFace))
+    }
+
+    /// One rule with `DockLayout.tileExtent`, like `tileWidth`: `baseSize`, except a
+    /// spacer's length on a vertical dock.
+    private var tileHeight: CGFloat {
+        DockTileGeometry.frameHeight(kind: tile.kind, baseSize: baseSize, edge: edge)
     }
 
     private var scaleAnchor: UnitPoint {

@@ -158,4 +158,156 @@ final class PreferencesTests: XCTestCase {
         XCTAssertEqual(anchor.edge, .top)
         XCTAssertEqual(anchor.alignment, .leading)
     }
+
+    // MARK: Clicks
+
+    func testClickDefaultsKeepJettyBehaviourAndFollowTheMacOSDock() {
+        let prefs = Preferences(defaults: freshDefaults())
+        // Plain, ⇧ and ⌘ clicks behave as they did before click actions existed.
+        XCTAssertEqual(prefs[keyPath: AppClickSlot.click.preference], .showAllWindows)
+        XCTAssertEqual(prefs[keyPath: AppClickSlot.shiftClick.preference], .showAllWindows)
+        XCTAssertEqual(prefs[keyPath: AppClickSlot.commandClick.preference], .showInFinder)
+        // ⌥ and ⌥⌘ match the macOS Dock.
+        XCTAssertEqual(prefs[keyPath: AppClickSlot.optionClick.preference], .hidePrevious)
+        XCTAssertEqual(prefs[keyPath: AppClickSlot.optionCommandClick.preference], .hideOthers)
+        XCTAssertEqual(prefs[keyPath: FolderClickSlot.click.preference], .openInFinder)
+        XCTAssertEqual(prefs[keyPath: FolderClickSlot.shiftClick.preference], .showContents)
+        XCTAssertEqual(prefs[keyPath: FolderClickSlot.commandClick.preference], .showInFinder)
+    }
+
+    func testEachClickSlotPersistsItsOwnAction() {
+        let defaults = freshDefaults()
+        let a = Preferences(defaults: defaults)
+        // A different non-default action per slot, so a slot wired to the wrong
+        // property shows up.
+        let appActions: [AppClickSlot: AppClickAction] = [
+            .click: .quit,
+            .optionClick: .hide,
+            .shiftClick: .reopen,
+            .commandClick: .showFrontWindow,
+            .optionCommandClick: .reopenAndShowAllWindows,
+        ]
+        let folderActions: [FolderClickSlot: FolderClickAction] = [
+            .click: .nothing,
+            .shiftClick: .showInFinder,
+            .commandClick: .showContents,
+        ]
+        XCTAssertEqual(appActions.count, AppClickSlot.allCases.count)
+        XCTAssertEqual(folderActions.count, FolderClickSlot.allCases.count)
+        for (slot, action) in appActions { a[keyPath: slot.preference] = action }
+        for (slot, action) in folderActions { a[keyPath: slot.preference] = action }
+
+        let b = Preferences(defaults: defaults)
+        for (slot, action) in appActions { XCTAssertEqual(b[keyPath: slot.preference], action, "\(slot)") }
+        for (slot, action) in folderActions { XCTAssertEqual(b[keyPath: slot.preference], action, "\(slot)") }
+    }
+
+    func testUnknownClickActionFallsBackToTheDefault() {
+        let defaults = freshDefaults()
+        defaults.set("launchRockets", forKey: "appClickAction")
+        defaults.set("launchRockets", forKey: "folderShiftClickAction")
+        let prefs = Preferences(defaults: defaults)
+        XCTAssertEqual(prefs.appClickAction, Preferences.Default.appClickAction)
+        XCTAssertEqual(prefs.folderShiftClickAction, Preferences.Default.folderShiftClickAction)
+    }
+
+    // MARK: Hidden and opening apps
+
+    func testHiddenAndLaunchingDefaultsMatchTheMacOSDock() {
+        let prefs = Preferences(defaults: freshDefaults())
+        XCTAssertFalse(prefs.dimHiddenApps)
+        XCTAssertTrue(prefs.bounceWhileLaunching)
+    }
+
+    func testHiddenAndLaunchingTogglesRoundTrip() {
+        let defaults = freshDefaults()
+        let a = Preferences(defaults: defaults)
+        a.dimHiddenApps = true
+        a.bounceWhileLaunching = false
+        let b = Preferences(defaults: defaults)
+        XCTAssertTrue(b.dimHiddenApps)
+        XCTAssertFalse(b.bounceWhileLaunching)
+    }
+
+    // MARK: Dividers
+
+    func testDividerLinesShowByDefaultAndCanBeHidden() {
+        let defaults = freshDefaults()
+        let a = Preferences(defaults: defaults)
+        XCTAssertTrue(a.showDividerLines)
+        a.showDividerLines = false
+        XCTAssertFalse(Preferences(defaults: defaults).showDividerLines)
+    }
+
+    func testRunningAppsOrderAndExclusionsPersist() {
+        let defaults = freshDefaults()
+        let a = Preferences(defaults: defaults)
+        XCTAssertEqual(a.runningAppsOrder, .launched)
+        XCTAssertEqual(a.excludedRunningApps, [])
+        a.runningAppsOrder = .name
+        a.excludedRunningApps = ["com.apple.Music"]
+        let b = Preferences(defaults: defaults)
+        XCTAssertEqual(b.runningAppsOrder, .name)
+        XCTAssertEqual(b.excludedRunningApps, ["com.apple.Music"])
+    }
+
+    func testMinimizedWindowsAreOffByDefaultAndPersist() {
+        let defaults = freshDefaults()
+        let a = Preferences(defaults: defaults)
+        XCTAssertFalse(a.showMinimizedWindows)
+        a.showMinimizedWindows = true
+        XCTAssertTrue(Preferences(defaults: defaults).showMinimizedWindows)
+    }
+
+    func testMacOSDockItemsAreOffByDefaultAndPersist() {
+        let defaults = freshDefaults()
+        let a = Preferences(defaults: defaults)
+        XCTAssertFalse(a.showHandoffItems)
+        XCTAssertFalse(a.showDockMenuItems)
+        a.showHandoffItems = true
+        a.showDockMenuItems = true
+        let b = Preferences(defaults: defaults)
+        XCTAssertTrue(b.showHandoffItems)
+        XCTAssertTrue(b.showDockMenuItems)
+    }
+
+    func testReserveSpaceIsOffByDefaultAndPersists() {
+        let defaults = freshDefaults()
+        let a = Preferences(defaults: defaults)
+        XCTAssertFalse(a.reserveSpace)
+        a.reserveSpace = true
+        XCTAssertTrue(Preferences(defaults: defaults).reserveSpace)
+    }
+
+    func testDockIconIsOffByDefaultAndPersists() {
+        let defaults = freshDefaults()
+        let a = Preferences(defaults: defaults)
+        XCTAssertFalse(a.showDockIcon)
+        a.showDockIcon = true
+        XCTAssertTrue(Preferences(defaults: defaults).showDockIcon)
+    }
+
+    func testHidingDuringGameModeIsOffByDefaultAndPersists() {
+        let defaults = freshDefaults()
+        let a = Preferences(defaults: defaults)
+        XCTAssertFalse(a.hideDuringGameMode)
+        a.hideDuringGameMode = true
+        XCTAssertTrue(Preferences(defaults: defaults).hideDuringGameMode)
+    }
+
+    func testShiftKeepsTheDockHiddenByDefault() {
+        let defaults = freshDefaults()
+        let a = Preferences(defaults: defaults)
+        XCTAssertTrue(a.shiftKeepsDockHidden)
+        a.shiftKeepsDockHidden = false
+        XCTAssertFalse(Preferences(defaults: defaults).shiftKeepsDockHidden)
+    }
+
+    func testTrashCanShowFullByDefault() {
+        let defaults = freshDefaults()
+        let a = Preferences(defaults: defaults)
+        XCTAssertFalse(a.trashNeverLooksFull)
+        a.trashNeverLooksFull = true
+        XCTAssertTrue(Preferences(defaults: defaults).trashNeverLooksFull)
+    }
 }

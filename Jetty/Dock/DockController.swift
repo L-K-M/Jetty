@@ -15,9 +15,21 @@ final class DockController {
     private let systemDock: SystemDockController
     let model = DockModel()
 
+    /// Opens Settings. Clicking Jetty Prime's own tile (shown with **Show Dock icon**)
+    /// calls it, as reopening the app does.
+    var onOpenSettings: (() -> Void)?
+
     private let hoverMonitor = EdgeHoverMonitor()
     private let trashMonitor = TrashMonitor()
     private let responsivenessMonitor = AppResponsivenessMonitor()
+    private let gameModeMonitor = GameModeMonitor()
+    private let minimizedWindows = MinimizedWindowsModel()
+    private let handoffMonitor = HandoffItemsMonitor()
+    private let reservedSpaceBand = ReservedSpaceBand()
+    /// Rechecks Reserve space while it's on (see `updateReservation`).
+    private var reservationTimer: Timer?
+    /// The pending, debounced switch of the macOS Dock's mode.
+    private var systemDockModeWork: DispatchWorkItem?
     private var panels: [String: DockPanelController] = [:]
     private var cancellables = Set<AnyCancellable>()
 
@@ -33,6 +45,18 @@ final class DockController {
     private var wakeObserver: NSObjectProtocol?
     private var trashVolumeObservers: [NSObjectProtocol] = []
     private var trashWork: DispatchWorkItem?
+    /// App launch/terminate observers that start and stop the launch bounce.
+    private var launchObservers: [NSObjectProtocol] = []
+    /// Per bundle id, the give-up timer for a bouncing tile.
+    private var launchBounceTimeouts: [String: DispatchWorkItem] = [:]
+    /// Per bundle id, the watch on a launching app (see `endLaunchBounceWhenFinished`).
+    private var launchObservations: [String: [NSKeyValueObservation]] = [:]
+    /// The latest run of each shortcut tile, by backing item id (see `endShortcutBounce`).
+    private var shortcutRuns: [UUID: UUID] = [:]
+    /// The folder tile a file drag is paused over, and its pending spring-open
+    /// (see `handleDropHover`).
+    private var springTileID: String?
+    private var springWork: DispatchWorkItem?
 
     /// Last-seen "structural" preference signatures, so a preference mutation only
     /// does the work it actually needs: pure-appearance tweaks (opacity/tint/corner/
@@ -69,11 +93,14 @@ final class DockController {
         if !store.loadedFromDisk && store.items.isEmpty { seedDefaultItems() }
         ensureRunningSentinel()
         wireModelCallbacks()
-
-        if preferences.manageSystemDock { systemDock.hideSystemDock() }
+        applyDockIconPreference()
+        applySystemDockPreference(.reapply)
 
         configureTrashMonitoring()
         configureResponsivenessMonitoring()
+        configureGameModeMonitoring()
+        configureMinimizedWindows()
+        configureHandoffMonitoring()
         observe()   // install volume/wake observers before the initial Trash arm/scan
         rebuildModel()
         reconcilePanels()
@@ -96,6 +123,12 @@ final class DockController {
         trashMonitor.stop()
         responsivenessMonitor.stop()
         model.setUnresponsivePIDs([])
+        gameModeMonitor.onChange = nil
+        gameModeMonitor.stop()
+        minimizedWindows.onChange = nil
+        minimizedWindows.stop()
+        handoffMonitor.onChange = nil
+        handoffMonitor.stop()
         LiveSystemStats.shared.setRunning(false)
         peekWork?.cancel(); peekWork = nil
         windowPeek.hide()
@@ -108,10 +141,16 @@ final class DockController {
         }
         trashVolumeObservers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0) }
         trashVolumeObservers.removeAll()
+        launchObservers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0) }
+        launchObservers.removeAll()
+        Array(launchBounceTimeouts.keys).forEach { endLaunchBounce(bundleID: $0) }
         cancellables.removeAll()
         registry.onChange = nil
         trashMonitor.onChange = nil
-        // Leave the system Dock as the user expects: restore it on quit if we hid it.
+        systemDockModeWork?.cancel(); systemDockModeWork = nil
+        endReservation()
+        // Leave the system Dock as the user expects: restore it on quit if we hid it
+        // (or showed it for Reserve space).
         if systemDock.isManaging { systemDock.restoreSystemDock() }
     }
 
@@ -119,8 +158,9 @@ final class DockController {
 
     private func observe() {
         registry.onChange = { [weak self] in
-            self?.systemDock.reassertIfManaging()
             self?.reconcilePanels()
+            // Re-asserts the macOS Dock's mode, and follows a new main display.
+            self?.applySystemDockPreference(.reapply)
         }
 
         runningApps.$apps
@@ -134,7 +174,13 @@ final class DockController {
         store.objectWillChange
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in
-                DispatchQueue.main.async { self?.rebuildModel(); self?.reconcilePanels() }
+                DispatchQueue.main.async {
+                    self?.rebuildModel()
+                    self?.reconcilePanels()
+                    // A display's dock edge or on/off state can change what Reserve
+                    // space does with the macOS Dock.
+                    self?.applySystemDockPreference()
+                }
             }
             .store(in: &cancellables)
 
@@ -143,6 +189,18 @@ final class DockController {
             .sink { [weak self] _ in
                 DispatchQueue.main.async { self?.applyPreferenceChange() }
             }
+            .store(in: &cancellables)
+
+        // The panels make room for a bouncing tile only while one bounces
+        // (`DockPanelController.contentSize`). `receive(on:)` comes first so the
+        // check reads the stored value; `@Published` emits before it stores.
+        Publishers.Merge(model.$launchingBundleIDs.map { _ in () },
+                         model.$runningShortcutItemIDs.map { _ in () })
+            .receive(on: RunLoop.main)
+            .map { [weak self] _ in self?.model.hasLaunchingTiles ?? false }
+            .removeDuplicates()
+            .dropFirst()
+            .sink { [weak self] _ in self?.relayoutPanels() }
             .store(in: &cancellables)
 
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
@@ -161,15 +219,37 @@ final class DockController {
                 }
             trashVolumeObservers.append(observer)
         }
+
+        // The launch bounce also covers apps opened elsewhere (Finder, Spotlight) when
+        // macOS announces the launch, and stops once the app has finished launching
+        // or quit.
+        let launchEvents: [(NSNotification.Name, Bool)] = [
+            (NSWorkspace.willLaunchApplicationNotification, true),
+            (NSWorkspace.didLaunchApplicationNotification, false),
+            (NSWorkspace.didTerminateApplicationNotification, false),
+        ]
+        for (name, launching) in launchEvents {
+            let observer = NSWorkspace.shared.notificationCenter.addObserver(
+                forName: name, object: nil, queue: .main) { [weak self] note in
+                    let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+                    if launching {
+                        self?.beginLaunchBounce(bundleID: app?.bundleIdentifier)
+                    } else {
+                        self?.endLaunchBounce(bundleID: app?.bundleIdentifier)
+                    }
+                }
+            launchObservers.append(observer)
+        }
     }
 
     private func applyPreferenceChange() {
-        // The system-Dock management toggle (cheap, always checked).
-        if preferences.manageSystemDock {
-            if !systemDock.isManaging { systemDock.hideSystemDock() }
-        } else if systemDock.isManaging {
-            systemDock.restoreSystemDock()
-        }
+        applyDockIconPreference()
+        configureGameModeMonitoring()
+        configureMinimizedWindows()
+        configureHandoffMonitoring()
+
+        // The system-Dock management toggle and Reserve space (cheap, always checked).
+        applySystemDockPreference()
 
         // Only do the expensive work the change actually requires (BUG-7). Each tile
         // already observes `preferences` directly, so pure-appearance edits repaint
@@ -185,14 +265,13 @@ final class DockController {
         }
         if sig.hotkeys != previous.hotkeys { registerHotkeys() }          // shortcut bindings
 
-        // Auto-hide is OFF: make sure every panel is actually revealed. A panel's
+        // A dock meant to stay shown (auto-hide off, or Reserve space): make sure every
+        // such panel is actually revealed. A panel's
         // reveal state is only seeded at creation, so turning auto-hide off while a
         // dock was hidden re-applied the hidden (click-through) transform forever —
         // edge hover is gated on `autoHide`, and nothing else calls `reveal()`.
         // `reveal()` no-ops when already revealed, so this is idempotent.
-        if !preferences.autoHide {
-            panels.values.forEach { $0.reveal(animated: false) }
-        }
+        panels.values.forEach { $0.revealIfAlwaysShown(animated: false) }
     }
 
     /// The subset of preferences that change the dock's structure, split by the work
@@ -204,12 +283,17 @@ final class DockController {
         return (
             reconcile: [p.edge.rawValue, p.alignment.rawValue, String(p.offset),
                         String(p.inset)].joined(separator: "|"),
-            model: [String(p.showRunningApps), p.trashIconStyle.rawValue].joined(separator: "|"),
+            model: [String(p.showRunningApps), p.trashIconStyle.rawValue, String(p.trashNeverLooksFull),
+                    p.runningAppsOrder.rawValue,
+                    p.excludedRunningApps.joined(separator: ","),
+                    String(p.showMinimizedWindows), String(p.showHandoffItems)].joined(separator: "|"),
             layout: [String(p.iconSize), String(p.tileSpacing), String(p.magnificationEnabled),
                      String(p.magnification), String(p.autoHide), p.revealTrigger.rawValue,
-                     // The face style/zoom change the panel's clock headroom
+                     // The face style/zoom, hover labels and the launch bounce all
+                     // change the panel's across-axis headroom
                      // (DockPanelController.contentSize), so they must relayout.
-                     p.clockFace.rawValue, String(p.clockFaceZoom)].joined(separator: "|"),
+                     p.clockFace.rawValue, String(p.clockFaceZoom), String(p.showLabels),
+                     String(p.bounceWhileLaunching)].joined(separator: "|"),
             hotkeys: p.toggleHotkey.jsonString + "·" + p.menuHotkey.jsonString
         )
     }
@@ -220,8 +304,15 @@ final class DockController {
         guard started else { return }
         updateTrashMonitoring()
         model.setTrashIconStyle(preferences.trashIconStyle)
+        model.setTrashShowsFull(!preferences.trashNeverLooksFull)
+        let showsMinimized = preferences.showMinimizedWindows
         model.rebuild(pinned: store.items, running: runningApps.apps,
-                      showRunningApps: preferences.showRunningApps)
+                      showRunningApps: preferences.showRunningApps,
+                      runningFilter: RunningAppsFilter(excludedBundleIDs: Set(preferences.excludedRunningApps),
+                                                       order: preferences.runningAppsOrder),
+                      minimizedWindows: showsMinimized ? minimizedWindows.windows : [],
+                      windowThumbnails: showsMinimized ? minimizedWindows.thumbnails : [:],
+                      handoffItems: preferences.showHandoffItems ? handoffMonitor.items : [])
         relayoutPanels()
         updateLiveStats()
     }
@@ -379,6 +470,8 @@ final class DockController {
                 panel.onReveal = { [weak self] in self?.refreshTrashState(throttle: true) }
                 panel.onHidden = { [weak self] in self?.handlePanelHidden(displayUUID: uuid) }
                 panels[uuid] = panel
+                panel.isHeldHidden = docksHeldHidden
+                panel.isGameHeld = gameModeMonitor.isGameModeActive
                 panel.showInitial()
                 // The pointer may already be resting in the new panel's reveal zone
                 // (hot-plug, or a settings change that recreated panels): the edge
@@ -387,6 +480,7 @@ final class DockController {
                 panel.handleMouseMoved(to: NSEvent.mouseLocation)
             }
         }
+        updateReservation()
         updateLiveStats()
     }
 
@@ -395,7 +489,10 @@ final class DockController {
     private func wireModelCallbacks() {
         model.onOpenTile = { [weak self] tile in self?.open(tile) }
         model.onDropFiles = { [weak self] tile, urls in self?.handleDrop(urls, on: tile) }
-        model.onRequestContextActions = { [weak self] tile in self?.contextActions(for: tile) ?? [] }
+        model.onDropHover = { [weak self] tile, targeted in self?.handleDropHover(over: tile, targeted: targeted) }
+        model.onRequestContextActions = { [weak self] tile, purpose in
+            self?.contextActions(for: tile, purpose: purpose) ?? []
+        }
         model.onContextMenuPresentationChanged = { [weak self] displayUUID, presented in
             guard let self else { return }
             self.panels[displayUUID]?.setInteractionHeld(presented)
@@ -487,7 +584,11 @@ final class DockController {
     private func hoverPreview(for tile: DockTile) -> HoverPreview? {
         switch tile.kind {
         case .application:
-            guard preferences.windowPreviewMode != .off, tile.isRunning, pid(for: tile) != nil else { return nil }
+            // Not for Jetty Prime's own tile, which opens Settings: raising one of its
+            // own windows through Accessibility from the main thread would wait out
+            // the timeout, since this thread is the one that answers.
+            guard preferences.windowPreviewMode != .off, tile.isRunning, let pid = pid(for: tile),
+                  pid != ProcessInfo.processInfo.processIdentifier else { return nil }
             return .windows
         case .folder:
             return liveURL(for: tile) != nil ? .folder : nil
@@ -638,22 +739,42 @@ final class DockController {
     }
 
     private func open(_ tile: DockTile) {
-        // A click dismisses any hover-opened folder stack. A folder opens in Finder like
-        // a file — its contents are previewed on hover instead of on click.
-        folderStack.close()
-        // Cmd-click is the "Show in Finder" shortcut, like the system Dock. Prefer
-        // the click event's own flags over polling the hardware state, so a quick
-        // Cmd-tap still counts even if the key is released before this runs.
-        let commandDown = (NSApp.currentEvent?.modifierFlags ?? NSEvent.modifierFlags).contains(.command)
-        if commandDown, let url = showInFinderURL(for: tile) {
-            revealInFinder(url)
-            return
-        }
+        // Prefer the click event's own flags over polling the hardware state, so a
+        // quick ⌘-tap still counts even if the key is released before this runs.
+        let modifiers = Self.clickModifiers(NSApp.currentEvent?.modifierFlags ?? NSEvent.modifierFlags)
+        // A click dismisses any hover-opened folder stack, except on a folder tile,
+        // whose own click action decides about its stack.
+        if tile.kind != .folder { folderStack.close() }
         switch tile.kind {
         case .application:
-            openApplication(tile)
-        case .file, .folder, .url:
-            if let url = liveURL(for: tile) { NSWorkspace.shared.open(url) }
+            // Jetty Prime's own tile (Show Dock icon): opening Settings is the one
+            // useful thing a click can do, as when the app is opened again.
+            if let ownBundleID = Bundle.main.bundleIdentifier, tile.bundleIdentifier == ownBundleID,
+               let onOpenSettings {
+                onOpenSettings()
+                return
+            }
+            performAppClick(preferences[keyPath: AppClickSlot(modifiers).preference], on: tile)
+        case .folder:
+            performFolderClick(preferences[keyPath: FolderClickSlot(modifiers).preference], on: tile)
+        case .file, .url:
+            // ⌘-click is the "Show in Finder" shortcut, like the system Dock.
+            if modifiers.contains(.command), let url = showInFinderURL(for: tile) {
+                revealInFinder(url)
+                return
+            }
+            openItem(tile)
+        case .shortcut:
+            // ⌘-click opens the shortcut for editing, like ⌘-click shows a file.
+            if modifiers.contains(.command) {
+                editShortcut(tile)
+            } else if let itemID = tile.itemID, shortcutRuns[itemID] != nil {
+                // Already running: a double-click must not run it twice. The context
+                // menu's Run Shortcut still starts another run on purpose.
+                return
+            } else {
+                runShortcut(tile)
+            }
         case .trash:
             AppLauncher.openTrash()
         case .clock:
@@ -686,28 +807,228 @@ final class DockController {
         case .jettyMenu:
             openJettyMenu(from: tile)
             return   // don't hide the dock; the menu is its own panel
-        case .separator, .runningApps:
+        case .minimizedWindow:
+            restoreMinimizedWindows(from: tile, modifiers: modifiers)
+        case .handoff:
+            continueHandoff(tile)
+        case .separator, .spacer, .smallSpacer, .runningApps:
             return
         }
         // Don't hide on click — the dock stays put until the pointer leaves it, then the
         // auto-hide pointer-tracking takes over. Hiding on launch felt abrupt.
     }
 
-    private func openApplication(_ tile: DockTile) {
-        let appURL = liveURL(for: tile) ?? tile.bundleIdentifier.flatMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }
-        if let appURL {
+    /// The modifiers that choose a click's action, from AppKit's flags.
+    private static func clickModifiers(_ flags: NSEvent.ModifierFlags) -> ClickModifiers {
+        var modifiers: ClickModifiers = []
+        if flags.contains(.option) { modifiers.insert(.option) }
+        if flags.contains(.shift) { modifiers.insert(.shift) }
+        if flags.contains(.command) { modifiers.insert(.command) }
+        return modifiers
+    }
+
+    /// Runs an app tile's click action (General ▸ App Clicks) against the app's
+    /// current state. A bundle-less running app (no bundle id or app URL) is found
+    /// by its PID (ISSUE-1).
+    private func performAppClick(_ action: AppClickAction, on tile: DockTile) {
+        let running = runningApplication(for: tile)
+        let plan = action.plan(isRunning: running != nil, isHidden: running?.isHidden ?? false)
+        // The dock panel never activates Jetty Prime, so this is still the app the
+        // user was in when they clicked.
+        let previous = NSWorkspace.shared.frontmostApplication
+        let appURL = self.appURL(for: tile)
+        if plan.bringsAppForward, let appURL {
             let name = tile.displayName.isEmpty ? appURL.deletingPathExtension().lastPathComponent : tile.displayName
             RecentAppsStore.shared.record(name: name, bundleID: tile.bundleIdentifier, url: appURL)
         }
-        if let bundleID = tile.bundleIdentifier,
-           let running = runningApps.runningApplication(bundleIdentifier: bundleID) {
-            AppLauncher.activate(running)
-        } else if let appURL {
-            AppLauncher.launchApplication(at: appURL)
-        } else if let pid = tile.pid, let running = runningApps.runningApplication(pid: pid) {
-            // Bundle-less running app (no bundle id or app URL) → activate by PID (ISSUE-1).
-            AppLauncher.activate(running)
+
+        switch plan.primary {
+        case .launch:
+            guard let appURL else { return }
+            let bundleID = tile.bundleIdentifier
+            beginLaunchBounce(bundleID: bundleID)
+            AppLauncher.launchApplication(at: appURL) { [weak self] app, error in
+                // Launch Services answers once the launch has started, often before
+                // the app has finished launching.
+                guard error == nil, let app else {
+                    self?.endLaunchBounce(bundleID: bundleID)
+                    return
+                }
+                self?.endLaunchBounceWhenFinished(app, bundleID: bundleID)
+                // Hide only once something actually opened: a launch that failed
+                // (a deleted app, an unmounted drive) must not hide the apps around it.
+                Self.hide(plan.hiding, previous: previous, keeping: app)
+            }
+            return
+        case .activate(let allWindows):
+            if let running { AppLauncher.activate(running, allWindows: allWindows) }
+        case .reopen(let allWindows):
+            if let running { AppLauncher.reopen(running, allWindows: allWindows) }
+        case .hide:
+            if let running { AppLauncher.hide(running) }
+        case .quit:
+            if let running { AppLauncher.quit(running) }
+        case .showInFinder:
+            if let url = showInFinderURL(for: tile) {
+                revealInFinder(url)
+            } else if let running {
+                // A process with no app bundle has nothing to show in Finder; bring it
+                // forward instead, as ⌘-click always did.
+                AppLauncher.activate(running)
+            }
+        case .nothing:
+            break
         }
+
+        Self.hide(plan.hiding, previous: previous, keeping: running)
+    }
+
+    /// A click action's hiding step (⌥-click's Hide Previous, ⌥⌘-click's Hide Others).
+    private static func hide(_ hiding: AppClickPlan.Hiding, previous: NSRunningApplication?,
+                             keeping shown: NSRunningApplication?) {
+        switch hiding {
+        case .none:
+            break
+        case .previous:
+            if let previous { AppLauncher.hidePrevious(previous, keeping: shown) }
+        case .others:
+            AppLauncher.hideOtherApplications(keeping: shown)
+        }
+    }
+
+    // MARK: Launch bounce
+
+    /// How long a tile bounces at most, in case an app never reports that it has
+    /// finished launching.
+    private static let launchBounceTimeout: TimeInterval = 30
+
+    /// Bounces the tiles of the app with `bundleID` until it finishes launching
+    /// (Appearance ▸ Bounce apps while they open).
+    private func beginLaunchBounce(bundleID: String?) {
+        guard preferences.bounceWhileLaunching, let bundleID else { return }
+        model.setLaunching(true, bundleID: bundleID)
+        launchBounceTimeouts[bundleID]?.cancel()
+        let timeout = DispatchWorkItem { [weak self] in self?.endLaunchBounce(bundleID: bundleID) }
+        launchBounceTimeouts[bundleID] = timeout
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.launchBounceTimeout, execute: timeout)
+    }
+
+    private func endLaunchBounce(bundleID: String?) {
+        guard let bundleID else { return }
+        launchBounceTimeouts.removeValue(forKey: bundleID)?.cancel()
+        launchObservations.removeValue(forKey: bundleID)?.forEach { $0.invalidate() }
+        model.setLaunching(false, bundleID: bundleID)
+    }
+
+    /// Ends the bounce once `app` has finished launching or quit. macOS posts no launch
+    /// notifications for menu-bar (LSUIElement) apps, which would otherwise bounce
+    /// until the timeout, so this watches the app itself.
+    private func endLaunchBounceWhenFinished(_ app: NSRunningApplication, bundleID: String?) {
+        guard let bundleID, model.launchingBundleIDs.contains(bundleID) else { return }
+        guard !app.isFinishedLaunching, !app.isTerminated else {
+            endLaunchBounce(bundleID: bundleID)
+            return
+        }
+        // KVO can report from any thread; the bounce state lives on the main one.
+        let end: (NSRunningApplication) -> Void = { [weak self] app in
+            guard app.isFinishedLaunching || app.isTerminated else { return }
+            DispatchQueue.main.async { self?.endLaunchBounce(bundleID: bundleID) }
+        }
+        launchObservations.removeValue(forKey: bundleID)?.forEach { $0.invalidate() }
+        // `.initial` also covers a launch that finished between the check above and here.
+        launchObservations[bundleID] = [
+            app.observe(\.isFinishedLaunching, options: [.initial]) { app, _ in end(app) },
+            app.observe(\.isTerminated, options: [.initial]) { app, _ in end(app) },
+        ]
+    }
+
+    // MARK: Shortcuts
+
+    /// Runs a shortcut tile's shortcut in the background. The tile counts as running
+    /// (and bounces, if opening apps bounce) for at most `launchBounceTimeout`, and a
+    /// failure is shown in an alert.
+    private func runShortcut(_ tile: DockTile) {
+        guard let arguments = ShortcutsCLI.runArguments(name: tile.shortcutName,
+                                                        identifier: tile.shortcutIdentifier) else { return }
+        let name = tile.displayName.isEmpty ? (tile.shortcutName ?? "The shortcut") : tile.displayName
+        let run = UUID()
+        // Tracked whatever the bounce setting: it also stops a double-click running the
+        // shortcut twice, and tells VoiceOver the shortcut is running.
+        if let itemID = tile.itemID {
+            shortcutRuns[itemID] = run
+            model.setShortcutRunning(true, itemID: itemID)
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.launchBounceTimeout) { [weak self] in
+                self?.endShortcutBounce(itemID: itemID, run: run)
+            }
+        }
+        ShortcutsCLI.run(arguments: arguments) { [weak self] failure in
+            if let itemID = tile.itemID { self?.endShortcutBounce(itemID: itemID, run: run) }
+            if let failure { self?.reportShortcutFailure(failure, name: name) }
+        }
+    }
+
+    /// Stops a shortcut tile's bounce, but only for its latest run: an earlier run
+    /// that finishes first must not cut a later one's bounce short.
+    private func endShortcutBounce(itemID: UUID, run: UUID) {
+        guard shortcutRuns[itemID] == run else { return }
+        shortcutRuns[itemID] = nil
+        model.setShortcutRunning(false, itemID: itemID)
+    }
+
+    /// Opens the shortcut in the Shortcuts app (`ShortcutsCLI.editURL`).
+    private func editShortcut(_ tile: DockTile) {
+        if let url = ShortcutsCLI.editURL(name: tile.shortcutName) { NSWorkspace.shared.open(url) }
+    }
+
+    private func reportShortcutFailure(_ failure: ShortcutsCLI.Failure, name: String) {
+        let alert = NSAlert()
+        alert.messageText = "“\(name)” stopped before it finished"
+        alert.informativeText = failure.message
+        alert.addButton(withTitle: "OK")
+        presentLateAlert(alert)
+    }
+
+    /// Shows an alert about something that finished long after the click (a shortcut,
+    /// an eject), then hands focus back to the app the user was in: the dock must
+    /// never keep it (the panels are non-activating for that reason).
+    private func presentLateAlert(_ alert: NSAlert) {
+        let previous = NSWorkspace.shared.frontmostApplication
+        NSApp.activate(ignoringOtherApps: true)
+        alert.runModal()
+        guard let previous, previous.processIdentifier != ProcessInfo.processInfo.processIdentifier,
+              !previous.isTerminated else { return }
+        AppLauncher.activate(previous, allWindows: false)
+    }
+
+    /// The app bundle a tile opens: its live (bookmark-resolved) URL, else the one
+    /// Launch Services has for its bundle id.
+    private func appURL(for tile: DockTile) -> URL? {
+        liveURL(for: tile) ?? tile.bundleIdentifier.flatMap {
+            NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0)
+        }
+    }
+
+    /// Runs a folder tile's click action (General ▸ Folder Clicks).
+    private func performFolderClick(_ action: FolderClickAction, on tile: DockTile) {
+        switch action {
+        case .openInFinder:
+            folderStack.close()
+            openItem(tile)
+        case .showInFinder:
+            folderStack.close()
+            if let url = showInFinderURL(for: tile) { revealInFinder(url) }
+        case .showContents:
+            // Keeps a stack that pointing at the folder already opened, rather than
+            // rebuilding it.
+            presentFolderStack(for: tile)
+        case .nothing:
+            break
+        }
+    }
+
+    /// Opens a file, folder or link tile's target in Finder or its default app.
+    private func openItem(_ tile: DockTile) {
+        if let url = liveURL(for: tile) { NSWorkspace.shared.open(url) }
     }
 
     /// Shows the folder-stack contents popover for a folder tile (on hover, or from the
@@ -737,11 +1058,7 @@ final class DockController {
                 AppLauncher.open(urls, withApplicationAt: appURL)
             }
         case .trash:
-            if AppLauncher.moveToTrash(urls) > 0 {
-                // Our own action changed the Trash — resolve immediately rather
-                // than waiting on the vnode watch.
-                refreshTrashState()
-            }
+            dropOnTrash(urls)
         default:
             // Dropped on a non-app tile → pin the files to the dock, skipping any
             // already-pinned URL so a repeat drop doesn't create duplicate tiles.
@@ -749,6 +1066,61 @@ final class DockController {
                 store.addItem(makePinnedItem(for: url))
             }
         }
+    }
+
+    /// Trashes dropped files and ejects dropped volumes, as the macOS Dock does. The
+    /// startup volume is refused with a beep.
+    private func dropOnTrash(_ urls: [URL]) {
+        let plan = TrashDrop.plan(for: urls, kind: VolumeEjector.kind(of:))
+        if plan.refused { NSSound.beep() }
+        for ejection in plan.eject {
+            VolumeEjector.eject(ejection) { [weak self] error in
+                if let error { self?.reportEjectFailure(error, volume: ejection.url) }
+            }
+        }
+        if AppLauncher.moveToTrash(plan.trash) > 0 {
+            // Our own action changed the Trash — resolve immediately rather
+            // than waiting on the vnode watch.
+            refreshTrashState()
+        }
+    }
+
+    private func reportEjectFailure(_ error: Error, volume: URL) {
+        let alert = NSAlert()
+        alert.messageText = "“\(FileManager.default.displayName(atPath: volume.path))” wasn’t ejected"
+        alert.informativeText = error.localizedDescription
+        alert.addButton(withTitle: "OK")
+        presentLateAlert(alert)
+    }
+
+    /// A file drag entered or left a tile. Pausing on a folder tile opens the folder
+    /// in Finder after the system's spring-loading delay (`SpringLoading`), so the
+    /// drag can go on into it, as in the macOS Dock.
+    private func handleDropHover(over tile: DockTile, targeted: Bool) {
+        guard targeted else {
+            // Leaving one tile can be reported after entering the next, so only a
+            // spring pending for this tile is cancelled.
+            if springTileID == tile.id { cancelSpring() }
+            return
+        }
+        cancelSpring()
+        guard tile.kind == .folder, let delay = SpringLoading.delay(in: .standard) else { return }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.springWork = nil
+            self.springTileID = nil
+            self.folderStack.close()
+            self.openItem(tile)
+        }
+        springWork = work
+        springTileID = tile.id
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
+    private func cancelSpring() {
+        springWork?.cancel()
+        springWork = nil
+        springTileID = nil
     }
 
     private func makePinnedItem(for url: URL) -> DockItem {
@@ -772,7 +1144,7 @@ final class DockController {
 
     // MARK: Context menu
 
-    private func contextActions(for tile: DockTile) -> [DockContextAction] {
+    private func contextActions(for tile: DockTile, purpose: DockContextAction.Purpose) -> [DockContextAction] {
         var actions: [DockContextAction] = []
         switch tile.kind {
         case .application:
@@ -781,10 +1153,19 @@ final class DockController {
                 NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0)
             }
             let running = runningApplication(for: tile)
-            if let running {
+            if let running, running.processIdentifier == ProcessInfo.processInfo.processIdentifier {
+                // Jetty Prime's own tile (Show Dock icon). Hide would hide every dock, and
+                // Force Quit would skip giving the user's macOS Dock settings back.
+                actions.append(DockContextAction(title: "Settings…") { [weak self] in self?.onOpenSettings?() })
+                actions.append(DockContextAction(title: "Quit Jetty Prime", isDestructive: true) {
+                    NSApp.terminate(nil)
+                })
+                actions.append(.separator)
+            } else if let running {
+                if purpose == .menu { actions += dockMenuActions(for: running) }
                 actions.append(DockContextAction(title: "Show") { AppLauncher.activate(running) })
                 actions.append(DockContextAction(title: running.isHidden ? "Unhide" : "Hide") {
-                    if running.isHidden { running.unhide() } else { running.hide() }
+                    if running.isHidden { running.unhide() } else { AppLauncher.hide(running) }
                 })
                 actions.append(DockContextAction(title: "Quit", isDestructive: true) {
                     AppLauncher.quit(running)
@@ -792,7 +1173,9 @@ final class DockController {
                 actions.append(forceQuitAction(for: running, name: tile.displayName))
                 actions.append(.separator)
             } else {
-                actions.append(DockContextAction(title: "Open") { [weak self] in self?.openApplication(tile) })
+                actions.append(DockContextAction(title: "Open") { [weak self] in
+                    self?.performAppClick(.showAllWindows, on: tile)
+                })
             }
             if let itemID = tile.itemID {
                 actions.append(DockContextAction(title: "Remove from Dock", isDestructive: true) { [weak self] in
@@ -800,6 +1183,12 @@ final class DockController {
                 })
             } else if appURL != nil {
                 actions.append(DockContextAction(title: "Keep in Dock") { [weak self] in self?.pin(tile) })
+            }
+            // A running-only tile can be left out for good (Settings ▸ General lists them).
+            if tile.itemID == nil, let bundleID {
+                actions.append(DockContextAction(title: "Don’t Show When Running") { [weak self] in
+                    self?.excludeFromRunningApps(bundleID)
+                })
             }
             // Offer the item exactly when Cmd-click could resolve a URL, so both
             // entry points stay symmetric.
@@ -812,7 +1201,10 @@ final class DockController {
                 })
             }
         case .file, .folder, .url:
-            actions.append(DockContextAction(title: tile.kind == .folder ? "Open in Finder" : "Open") { [weak self] in self?.open(tile) })
+            // Not `open(tile)`: a folder's click action may be set to something else.
+            actions.append(DockContextAction(title: tile.kind == .folder ? "Open in Finder" : "Open") { [weak self] in
+                self?.openItem(tile)
+            })
             if tile.kind == .folder {
                 actions.append(DockContextAction(title: "Show Contents") { [weak self] in self?.presentFolderStack(for: tile) })
             }
@@ -823,6 +1215,15 @@ final class DockController {
                     }
                 })
             }
+            if let itemID = tile.itemID {
+                actions.append(.separator)
+                actions.append(DockContextAction(title: "Remove from Dock", isDestructive: true) { [weak self] in
+                    self?.removeItemWithPoof(itemID)
+                })
+            }
+        case .shortcut:
+            actions.append(DockContextAction(title: "Run Shortcut") { [weak self] in self?.runShortcut(tile) })
+            actions.append(DockContextAction(title: "Edit in Shortcuts") { [weak self] in self?.editShortcut(tile) })
             if let itemID = tile.itemID {
                 actions.append(.separator)
                 actions.append(DockContextAction(title: "Remove from Dock", isDestructive: true) { [weak self] in
@@ -859,7 +1260,26 @@ final class DockController {
             actions.append(DockContextAction(title: "Reset") { PomodoroTimer.shared.reset() })
         case .jettyMenu:
             actions.append(DockContextAction(title: "Open Jetty Menu") { [weak self] in self?.openJettyMenu(from: tile) })
-        case .separator, .runningApps:
+        case .handoff:
+            actions.append(DockContextAction(title: "Open") { [weak self] in self?.continueHandoff(tile) })
+        case .minimizedWindow:
+            actions.append(DockContextAction(title: "Restore Window") { [weak self] in
+                self?.restoreMinimizedWindows(from: tile, modifiers: [])
+            })
+            if let pid = tile.pid, minimizedWindows.windows.filter({ $0.pid == pid }).count > 1 {
+                actions.append(DockContextAction(title: "Restore All Windows of This App") { [weak self] in
+                    self?.restoreMinimizedWindows(from: tile, modifiers: [.option])
+                })
+            }
+        case .separator, .spacer, .smallSpacer:
+            // Spacers draw nothing and a divider can hide its line, so the dock
+            // offers a way to remove one without a trip to Settings.
+            if let itemID = tile.itemID {
+                actions.append(DockContextAction(title: "Remove from Dock", isDestructive: true) { [weak self] in
+                    self?.removeItemWithPoof(itemID)
+                })
+            }
+        case .runningApps:
             break
         }
         return actions
@@ -958,6 +1378,11 @@ final class DockController {
         PowerCommandRunner.run(.emptyTrash)
     }
 
+    private func excludeFromRunningApps(_ bundleID: String) {
+        guard !preferences.excludedRunningApps.contains(bundleID) else { return }
+        preferences.excludedRunningApps.append(bundleID)
+    }
+
     private func pin(_ tile: DockTile) {
         guard tile.kind == .application else { return }
         let url = tile.url ?? tile.bundleIdentifier.flatMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }
@@ -998,11 +1423,240 @@ final class DockController {
     /// all. Toggling each panel independently would swap mixed states (hide the one the
     /// pointer revealed while revealing the rest) — not what the user means (M34).
     func toggleAllDocks() {
+        // An explicit toggle ends Hide All Docks.
+        if docksHeldHidden {
+            showAllDocks()
+            return
+        }
         if panels.values.contains(where: { $0.isRevealed }) {
             panels.values.forEach { $0.hideForToggle() }
         } else {
             panels.values.forEach { $0.reveal() }
         }
+    }
+
+    /// Hide All Docks (menu bar, Shortcuts): every dock stays hidden, even at the
+    /// screen edge, until shown again. Not saved, so a relaunch shows the docks.
+    private(set) var docksHeldHidden = false
+
+    func setDocksHeldHidden(_ held: Bool) {
+        guard held != docksHeldHidden else { return }
+        docksHeldHidden = held
+        panels.values.forEach { $0.isHeldHidden = held }
+        if !held {
+            panels.values.forEach { $0.revealIfAlwaysShown() }
+        }
+    }
+
+    /// Shows every dock now, ending Hide All Docks.
+    func showAllDocks() {
+        setDocksHeldHidden(false)
+        panels.values.forEach { $0.reveal() }
+    }
+
+    // MARK: System Dock and Reserve space
+
+    /// Applies Hide the macOS Dock and Reserve space (General) after a launch, a display
+    /// change or a settings change, as `SystemDockStep` decides.
+    private func applySystemDockPreference(_ occasion: SystemDockStep.Occasion = .settingsChange) {
+        systemDockModeWork?.cancel(); systemDockModeWork = nil
+        let step = SystemDockStep.next(occasion: occasion, wantsManagement: preferences.manageSystemDock,
+                                       desired: desiredSystemDockMode(), isManaging: systemDock.isManaging,
+                                       current: systemDock.mode)
+        switch step {
+        case .keep:
+            break
+        case .restore:
+            systemDock.restoreSystemDock()
+        case .manage(let mode):
+            systemDock.manage(mode)
+        case .manageAfterPause:
+            let work = DispatchWorkItem { [weak self] in
+                self?.systemDockModeWork = nil
+                self?.applySystemDockPreference(.reapply)
+            }
+            systemDockModeWork = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: work)
+            return
+        }
+        updateReservation()
+    }
+
+    /// Reserve space shows the macOS Dock on the edge of the dock on the main display
+    /// (the one with the menu bar, where the macOS Dock sits by default), sized to the
+    /// icons. Otherwise, when that dock is at the top, and when that display has no dock,
+    /// the macOS Dock is hidden.
+    private func desiredSystemDockMode() -> SystemDockMode {
+        guard preferences.reserveSpace, let main = NSScreen.screens.first else { return .hidden }
+        let mainUUID = registry.key(for: main)
+        // No dock on the main display (turned off in Displays): nothing to reserve for.
+        guard targetUUIDs().contains(mainUUID),
+              let orientation = DockOrientation(edge: effectiveAnchor(forUUID: mainUUID).edge)
+        else { return .hidden }
+        return .reserving(orientation, tileSize: ReservedSpace.tileSize(forIconSize: preferences.iconSize))
+    }
+
+    /// Lays the dock on the display that shows the macOS Dock out in the Dock's strip,
+    /// keeps it shown and covers the strip with the band, or undoes all three. While
+    /// reserving it rechecks every two seconds, because the macOS Dock takes a moment
+    /// to come back after a restart and can move to another display.
+    private func updateReservation() {
+        guard systemDock.isManaging, case .reserving(let orientation, _) = systemDock.mode else {
+            endReservation()
+            return
+        }
+        let displays = registry.allUUIDs().compactMap { uuid -> ReservedSpace.Display? in
+            guard let screen = registry.screen(forUUID: uuid) else { return nil }
+            return ReservedSpace.Display(id: uuid, frame: screen.frame, visibleFrame: screen.visibleFrame)
+        }
+        let edge = orientation.edge
+        let dockDisplay = ReservedSpace.dockDisplay(among: displays, orientation: orientation)
+        for (uuid, panel) in panels {
+            guard let dockDisplay, dockDisplay.id == uuid, panel.anchor.edge == edge else {
+                panel.reservedLayoutFrame = nil
+                continue
+            }
+            panel.reservedLayoutFrame = ReservedSpace.layoutFrame(of: dockDisplay, edge: edge)
+        }
+        if let dockDisplay {
+            reservedSpaceBand.show(covering: ReservedSpace.strip(of: dockDisplay, edge: edge), edge: edge)
+        } else {
+            reservedSpaceBand.hide()
+        }
+        guard reservationTimer == nil else { return }
+        let timer = Timer(timeInterval: 2, repeats: true) { [weak self] _ in self?.updateReservation() }
+        timer.tolerance = 0.5
+        RunLoop.main.add(timer, forMode: .common)
+        reservationTimer = timer
+    }
+
+    private func endReservation() {
+        reservationTimer?.invalidate(); reservationTimer = nil
+        panels.values.forEach { $0.reservedLayoutFrame = nil }
+        reservedSpaceBand.hide()
+    }
+
+    // MARK: Minimized windows
+
+    /// Show minimized windows (Settings ▸ Permissions): runs the model only while it's
+    /// on. Each change rebuilds the tiles.
+    private func configureMinimizedWindows() {
+        guard preferences.showMinimizedWindows else {
+            minimizedWindows.stop()
+            return
+        }
+        guard !minimizedWindows.isRunning else { return }
+        minimizedWindows.onChange = { [weak self] in self?.rebuildModel() }
+        minimizedWindows.start()
+    }
+
+    /// A click restores the window; ⌥-click restores all of its app's minimized
+    /// windows and ⌥⌘-click every minimized window, as in Jetty Pro.
+    private func restoreMinimizedWindows(from tile: DockTile, modifiers: ClickModifiers) {
+        guard let windowID = tile.windowID, let pid = tile.pid else { return }
+        let targets: [MinimizedWindowInfo]
+        if modifiers.contains(.option) && modifiers.contains(.command) {
+            targets = minimizedWindows.windows
+        } else if modifiers.contains(.option) {
+            targets = minimizedWindows.windows.filter { $0.pid == pid }
+        } else {
+            targets = [MinimizedWindowInfo(windowID: windowID, pid: pid, bundleIdentifier: tile.bundleIdentifier,
+                                           appName: tile.displayName, title: tile.displayName)]
+        }
+        // Restore the clicked window last, so it ends up in front.
+        let ordered = targets.filter { $0.windowID != windowID } + targets.filter { $0.windowID == windowID }
+        for window in ordered {
+            WindowActions.unminimize(windowID: window.windowID, pid: window.pid)
+        }
+        minimizedWindows.scheduleRefresh()
+    }
+
+    // MARK: From the macOS Dock
+
+    /// Show Handoff items (Settings ▸ Permissions): polls the macOS Dock only while
+    /// it's on. Each change rebuilds the tiles.
+    private func configureHandoffMonitoring() {
+        guard preferences.showHandoffItems else {
+            handoffMonitor.stop()
+            return
+        }
+        guard !handoffMonitor.isRunning else { return }
+        handoffMonitor.onChange = { [weak self] in self?.rebuildModel() }
+        handoffMonitor.start()
+    }
+
+    /// Clicks the macOS Dock's Handoff item, which hands the activity over.
+    private func continueHandoff(_ tile: DockTile) {
+        let title = tile.displayName
+        DispatchQueue.global(qos: .userInitiated).async {
+            if !SystemDockReader.pressHandoffItem(titled: title) {
+                NSLog("Jetty: the macOS Dock no longer offers Handoff for %@", title)
+            }
+        }
+    }
+
+    /// The app's own Dock menu items, read from the macOS Dock, each section followed
+    /// by a separator. Empty unless Settings ▸ Permissions allows it. Reading shows the
+    /// Dock's menu for a moment, so only the right-click menu asks.
+    private func dockMenuActions(for app: NSRunningApplication) -> [DockContextAction] {
+        guard preferences.showDockMenuItems else { return [] }
+        var actions: [DockContextAction] = []
+        for section in SystemDockReader.dockMenuSections(for: app) {
+            for item in section {
+                let choose: (() -> Void)? = item.isEnabled ? {
+                    DispatchQueue.global(qos: .userInitiated).async {
+                        SystemDockReader.pressDockMenuItem(item, for: app)
+                    }
+                } : nil
+                actions.append(DockContextAction(title: item.title, id: "dockmenu-\(item.title)-\(item.occurrence)",
+                                                 action: choose))
+            }
+            actions.append(.separator)
+        }
+        return actions
+    }
+
+    // MARK: Game Mode
+
+    /// Hide during Game Mode (General): runs the monitor only while the option is on.
+    private func configureGameModeMonitoring() {
+        guard preferences.hideDuringGameMode else {
+            gameModeMonitor.stop()   // reports the end, which releases the docks
+            return
+        }
+        guard !gameModeMonitor.isRunning else { return }
+        gameModeMonitor.onChange = { [weak self] active in self?.setDocksHeldForGame(active) }
+        gameModeMonitor.start()
+    }
+
+    /// Holds every dock hidden while a game runs full screen. When the game ends, a
+    /// dock that's always shown (auto-hide off) comes back, unless Hide All Docks
+    /// still holds it.
+    private func setDocksHeldForGame(_ held: Bool) {
+        panels.values.forEach { $0.isGameHeld = held }
+        if !held {
+            panels.values.forEach { $0.revealIfAlwaysShown() }
+        }
+    }
+
+    // MARK: Dock icon
+
+    /// Show Dock icon (General, Shortcuts). Saved, so it outlasts a relaunch.
+    func setShowsDockIcon(_ show: Bool) {
+        preferences.showDockIcon = show
+    }
+
+    func toggleDockIcon() {
+        preferences.showDockIcon.toggle()
+    }
+
+    /// Applies Show Dock icon: Jetty Prime switches to the `.regular` policy and lists
+    /// itself among the running apps, like any app with a Dock icon.
+    private func applyDockIconPreference() {
+        let show = preferences.showDockIcon
+        guard show != NSApplication.showsDockIcon || show != runningApps.includesOwnApp else { return }
+        NSApp.applyDockIconPreference(show)
+        runningApps.includesOwnApp = show
     }
 
     func openJettyMenu() {

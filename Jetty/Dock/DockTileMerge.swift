@@ -20,10 +20,16 @@ enum DockTileMerge {
     /// sentinel's position (or, if no sentinel is present, appended at the end as a
     /// non-reorderable group). Icons are left nil.
     ///
+    /// `runningFilter` drops and orders the running-but-not-pinned apps only; a pinned
+    /// app's running state always comes from the full `running` list.
+    ///
     /// `isTrashURL` decides whether a pinned folder normalises to the Trash tile. It
     /// defaults to the real, filesystem-backed check; pass a constant to keep a test
     /// independent of the machine it runs on.
     static func makeSlots(pinned: [DockItem], running: [RunningAppInfo], showRunningApps: Bool,
+                          runningFilter: RunningAppsFilter = RunningAppsFilter(),
+                          minimizedWindows: [MinimizedWindowInfo] = [],
+                          handoffItems: [HandoffItemInfo] = [],
                           isTrashURL: (URL) -> Bool = TrashLocations.isTrashURL) -> [DockSlot] {
         let runningByBundle: [String: RunningAppInfo] = Dictionary(
             running.compactMap { info in info.bundleIdentifier.map { ($0, info) } },
@@ -38,7 +44,7 @@ enum DockTileMerge {
         // ids (e.g. two running infos sharing a bundle id) would break id-keyed
         // magnification — the trailing icon stops zooming. Keep the first of any id.
         var seenRunningIDs = Set<String>()
-        let runningOnly: [DockTile] = running.compactMap { info in
+        let runningOnly: [DockTile] = runningFilter.apply(to: running).compactMap { info in
             if let b = info.bundleIdentifier, pinnedAppBundleIDs.contains(b) { return nil }
             // Same rule as `runningByBundle` above, which this deliberately reuses: on a
             // relaunch race the first info can be the inactive one, and keeping it would
@@ -53,8 +59,8 @@ enum DockTileMerge {
             guard seenRunningIDs.insert(resolved.id).inserted else { return nil }
             return DockTile(id: "app:\(resolved.id)", kind: .application, displayName: resolved.name,
                             bundleIdentifier: resolved.bundleIdentifier, url: nil, itemID: nil,
-                            isRunning: true, isActive: resolved.isActive, pid: resolved.pid,
-                            customIconPath: nil, folderDisplay: nil)
+                            isRunning: true, isActive: resolved.isActive, isHidden: resolved.isHidden,
+                            pid: resolved.pid, customIconPath: nil, folderDisplay: nil)
         }
 
         var slots: [DockSlot] = []
@@ -123,7 +129,8 @@ enum DockTileMerge {
             let tile = DockTile(id: tileID, kind: kind, displayName: displayName,
                                  bundleIdentifier: isTrash ? nil : item.bundleIdentifier,
                                  url: isTrash ? nil : item.url, itemID: item.id,
-                                  isRunning: info != nil, isActive: info?.isActive ?? false, pid: info?.pid,
+                                 isRunning: info != nil, isActive: info?.isActive ?? false,
+                                 isHidden: info?.isHidden ?? false, pid: info?.pid,
                                  customIconPath: customIconPath,
                                  // Complete the normalisation: `url`, `bundleIdentifier`
                                  // and `customIconPath` are already dropped, and a
@@ -132,7 +139,9 @@ enum DockTileMerge {
                                  // bug — both readers of `folderDisplay` are guarded on
                                  // `kind == .folder` — but the asymmetry is what invites
                                  // one later.
-                                 folderDisplay: isTrash ? nil : item.folderDisplay)
+                                 folderDisplay: isTrash ? nil : item.folderDisplay,
+                                 shortcutName: isTrash ? nil : item.shortcutName,
+                                 shortcutIdentifier: isTrash ? nil : item.shortcutIdentifier)
             slots.append(DockSlot(id: uniqueSlotID(for: item), itemID: item.id,
                                   tiles: [tile], isRunningGroup: false))
         }
@@ -140,13 +149,47 @@ enum DockTileMerge {
         if showRunningApps && !emittedRunning && !runningOnly.isEmpty {
             slots.append(DockSlot(id: "running", itemID: nil, tiles: runningOnly, isRunningGroup: true))
         }
+
+        // Tiles Jetty Prime adds by itself come last, before a Trash that ends the
+        // dock: the Handoff item, then minimized windows (where the macOS Dock puts
+        // those). One slot each, never reorderable (no backing item).
+        var extraSlots: [DockSlot] = []
+        for item in handoffItems {
+            let id = "handoff:\(item.bundleIdentifier ?? ""):\(item.title)"
+            guard seenTileIDs.insert(id).inserted else { continue }
+            let tile = DockTile(id: id, kind: .handoff, displayName: item.title,
+                                bundleIdentifier: item.bundleIdentifier, url: nil, itemID: nil,
+                                isRunning: false, isActive: false, pid: nil,
+                                customIconPath: nil, folderDisplay: nil)
+            extraSlots.append(DockSlot(id: id, itemID: nil, tiles: [tile], isRunningGroup: false))
+        }
+        for window in minimizedWindows {
+            let id = "window:\(window.windowID)"
+            guard seenTileIDs.insert(id).inserted else { continue }
+            let tile = DockTile(id: id, kind: .minimizedWindow,
+                                displayName: window.title.isEmpty ? window.appName : window.title,
+                                bundleIdentifier: window.bundleIdentifier, url: nil, itemID: nil,
+                                isRunning: false, isActive: false, pid: window.pid,
+                                customIconPath: nil, folderDisplay: nil, windowID: window.windowID)
+            extraSlots.append(DockSlot(id: id, itemID: nil, tiles: [tile], isRunningGroup: false))
+        }
+        if !extraSlots.isEmpty {
+            let trailingTrash = slots.reversed().prefix { slot in
+                !slot.tiles.isEmpty && slot.tiles.allSatisfy { $0.kind == .trash }
+            }.count
+            slots.insert(contentsOf: extraSlots, at: slots.count - trailingTrash)
+        }
         return slots
     }
 
     /// Flat tiles in render order (derived from `makeSlots`). Kept for unit tests.
     static func makeTiles(pinned: [DockItem], running: [RunningAppInfo], showRunningApps: Bool,
+                         runningFilter: RunningAppsFilter = RunningAppsFilter(),
+                         minimizedWindows: [MinimizedWindowInfo] = [],
+                         handoffItems: [HandoffItemInfo] = [],
                          isTrashURL: (URL) -> Bool = TrashLocations.isTrashURL) -> [DockTile] {
         makeSlots(pinned: pinned, running: running, showRunningApps: showRunningApps,
-                  isTrashURL: isTrashURL).flatMap { $0.tiles }
+                  runningFilter: runningFilter, minimizedWindows: minimizedWindows,
+                  handoffItems: handoffItems, isTrashURL: isTrashURL).flatMap { $0.tiles }
     }
 }

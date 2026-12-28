@@ -18,6 +18,21 @@ final class DockModelTests: XCTestCase {
         XCTAssertEqual(model.pinnedCount, 2)   // only finder + separator are reorderable
     }
 
+    func testReorderKeepsHiddenSlotsAndMovesTheirVisibleNeighbours() {
+        let a = finderItem(), b = DockItem(kind: .separator), c = finderItem()
+        let running = DockItem(kind: .runningApps)
+        let items = [a, running, b, c]
+        // Even pins for the same app have distinct identities. Exercise every
+        // order of the visible pins with the running group hidden.
+        for order in [[a, b, c], [a, c, b], [b, a, c], [b, c, a], [c, a, b], [c, b, a]] {
+            XCTAssertEqual(DockController.reorderedItems(items, orderedIDs: order.map(\.id)),
+                           [order[0], running, order[1], order[2]])
+        }
+        XCTAssertEqual(DockController.reorderedItems(items, orderedIDs: [c.id, b.id, a.id, running.id]),
+                       [c, b, a, running])
+        XCTAssertNil(DockController.reorderedItems(items, orderedIDs: [a.id, a.id, b.id]))
+    }
+
     func testDisabledDisplaysAreDroppedButNeverAll() {
         let a = "uuid-A", b = "uuid-B"
         // One of two displays disabled → only the other hosts a dock.

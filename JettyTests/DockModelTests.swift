@@ -22,15 +22,19 @@ final class DockModelTests: XCTestCase {
         let a = finderItem(), b = DockItem(kind: .separator), c = finderItem()
         let running = DockItem(kind: .runningApps)
         let items = [a, running, b, c]
+        func writes(for order: [DockItem]) -> [[DockItem]] {
+            var writes: [[DockItem]] = []
+            DockController.reorder(items, orderedIDs: order.map(\.id)) { writes.append($0) }
+            return writes
+        }
+
         // Even pins for the same app have distinct identities. Exercise every
         // order of the visible pins with the running group hidden.
         for order in [[a, b, c], [a, c, b], [b, a, c], [b, c, a], [c, a, b], [c, b, a]] {
-            XCTAssertEqual(DockController.reorderedItems(items, orderedIDs: order.map(\.id)),
-                           [order[0], running, order[1], order[2]])
+            XCTAssertEqual(writes(for: order), [[order[0], running, order[1], order[2]]])
         }
-        XCTAssertEqual(DockController.reorderedItems(items, orderedIDs: [c.id, b.id, a.id, running.id]),
-                       [c, b, a, running])
-        XCTAssertNil(DockController.reorderedItems(items, orderedIDs: [a.id, a.id, b.id]))
+        XCTAssertEqual(writes(for: [c, b, a, running]), [[c, b, a, running]])
+        XCTAssertTrue(writes(for: [a, a, b]).isEmpty)
     }
 
     func testDisabledDisplaysAreDroppedButNeverAll() {

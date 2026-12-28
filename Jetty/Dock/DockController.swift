@@ -720,19 +720,19 @@ final class DockController {
     /// slots' backing items. Non-reorderable items (e.g. a hidden running-apps
     /// sentinel when running apps are off) keep their positions.
     private func reorder(to orderedIDs: [UUID]) {
-        guard let items = Self.reorderedItems(store.items, orderedIDs: orderedIDs) else { return }
-        store.setItems(items)
+        Self.reorder(store.items, orderedIDs: orderedIDs) { store.setItems($0) }
     }
 
-    static func reorderedItems(_ items: [DockItem], orderedIDs: [UUID]) -> [DockItem]? {
-        var items = items
+    /// Commit once for a valid drag. Rejected drags leave the store untouched.
+    static func reorder(_ stored: [DockItem], orderedIDs: [UUID], commit: ([DockItem]) -> Void) {
+        var items = stored
         let idSet = Set(orderedIDs)
         let byID = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let movablePositions = items.indices.filter { idSet.contains(items[$0].id) }
         let newMovable = orderedIDs.compactMap { byID[$0] }
-        guard newMovable.count == movablePositions.count else { return nil }
+        guard newMovable.count == movablePositions.count else { return }
         for (position, item) in zip(movablePositions, newMovable) { items[position] = item }
-        return items
+        commit(items)
     }
 
     /// The tile's *live* URL — resolved through the store's bookmark (so a moved

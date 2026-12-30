@@ -109,3 +109,5 @@
   shows an alert offering the release page instead of opening it silently; the
   release page opened is always this repository's GitHub page; and the daily
   check runs at 90% of the interval so a punctual timer no longer skips a day.
+- A pinned app, file or folder that you moved keeps its icon, and files dropped
+  on a moved app open in it.

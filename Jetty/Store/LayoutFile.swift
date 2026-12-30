@@ -65,7 +65,8 @@ struct LayoutFile: Codable, Equatable {
     /// `ReadError.notALayout`.
     static func read(_ data: Data) throws -> LayoutFile {
         guard let file = try? JSONDecoder().decode(LayoutFile.self, from: data),
-              file.format == formatName else { throw ReadError.notALayout }
+              file.format == formatName,
+              Set(file.items.map(\.id)).count == file.items.count else { throw ReadError.notALayout }
         return file
     }
 

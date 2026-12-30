@@ -723,6 +723,10 @@ final class DockController {
         var items = store.items
         let idSet = Set(orderedIDs)
         let byID = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        // A damaged local document or a stale drag must never duplicate one
+        // item at the expense of another.
+        guard idSet.count == orderedIDs.count, byID.count == items.count,
+              idSet.isSubset(of: byID.keys) else { return }
         let movablePositions = items.indices.filter { idSet.contains(items[$0].id) }
         let newMovable = orderedIDs.compactMap { byID[$0] }
         guard newMovable.count == movablePositions.count else { return }

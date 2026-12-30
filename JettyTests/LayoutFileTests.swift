@@ -8,6 +8,16 @@ final class LayoutFileTests: XCTestCase {
                  url: URL(fileURLWithPath: path, isDirectory: true), folderDisplay: .grid)
     }
 
+    func testRejectsRepeatedItemIDsBeforeImport() throws {
+        let item = folder("/Users/alice/Documents")
+        var other = item
+        other.displayName = "Second"
+        let data = try LayoutFile(items: [item, other], homeDirectory: "").encoded()
+        XCTAssertThrowsError(try LayoutFile.read(data)) {
+            XCTAssertEqual($0 as? LayoutFile.ReadError, .notALayout)
+        }
+    }
+
     func testMovesPathsInsideTheHomeFolderOnly() {
         XCTAssertEqual(LayoutFile.movingHome(of: "/Users/alice/Documents", from: "/Users/alice", to: "/Users/bob"),
                        "/Users/bob/Documents")

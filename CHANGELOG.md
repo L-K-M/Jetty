@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Jetty Menu app search now finds names such as Straße when you type part
+  of the name using ss, including in multi-word searches.
+
 - Renamed to Jetty Prime to set it apart from Jetty Pro, an unrelated app. The
   app file is still Jetty.app, so your dock layout and settings carry over and
   updates arrive as before.

@@ -62,6 +62,29 @@ final class AppSearchTests: XCTestCase {
         XCTAssertNotNil(AppSearch.score("café", "Café"))
     }
 
+    func testExpandedFoldsMatchInsideNamesInEitherDirection() {
+        XCTAssertEqual(AppSearch.score("rasse", "Straße"), AppSearch.score("rasse", "Strasse"))
+        XCTAssertEqual(AppSearch.score("straß", "xStrasse"), AppSearch.score("strass", "xStrasse"))
+        XCTAssertNotNil(AppSearch.score("ffi", "xﬃ"))
+        XCTAssertNil(AppSearch.score("rssse", "Straße"))
+
+        let apps = [item("Straße Editor"), item("Strasse Viewer"), item("Editor")]
+        XCTAssertEqual(AppSearch.rank("edit rsse", in: apps).map(\.name), ["Straße Editor"])
+        XCTAssertEqual(AppSearch.rank("edit rße", in: apps).map(\.name), ["Straße Editor"])
+    }
+
+    func testExpandedFoldsPreserveLengthAndBoundaryBonuses() {
+        XCTAssertEqual(AppSearch.score("sss", "ßß"), AppSearch.score("sss", "ssss"))
+        XCTAssertEqual(AppSearch.score("weiß", "Weissbier"), AppSearch.score("weiss", "Weissbier"))
+        XCTAssertEqual(AppSearch.score("ss", "x-ß"), AppSearch.score("ss", "x-ss"))
+        XCTAssertEqual(AppSearch.score("vi", "StraßeViewer"), AppSearch.score("vi", "StrasseViewer"))
+    }
+
+    func testFoldingKeepsEquivalentAccentsAndSigma() {
+        XCTAssertEqual(AppSearch.score("cafe\u{0301}", "Decafé"), AppSearch.score("cafe", "Decafé"))
+        XCTAssertEqual(AppSearch.score("ος", "ΟΣ"), AppSearch.score("οσ", "ΟΣ"))
+    }
+
     /// Folding must be locale-neutral (FAB-B11): a locale-aware fold under a
     /// Turkish/Azerbaijani locale maps "I" to dotless "ı", so "IINA" would never
     /// match the query "iina". A unit test can't safely flip the process locale,

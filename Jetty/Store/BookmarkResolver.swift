@@ -24,11 +24,14 @@ enum BookmarkResolver {
 
     /// Resolves an item to a current URL. Prefers the bookmark (tracks moves), and
     /// falls back to the stored `url`. `isStale` is reported so the caller can refresh.
-    static func resolve(_ item: DockItem) -> (url: URL, isStale: Bool)? {
+    /// Without `mounting`, an item on a disk or share that isn't there stays unresolved
+    /// instead of being mounted, which can take long and ask for a password.
+    static func resolve(_ item: DockItem, mounting: Bool = true) -> (url: URL, isStale: Bool)? {
         #if canImport(Darwin)
         if let data = item.bookmark {
             var stale = false
-            if let url = try? URL(resolvingBookmarkData: data, options: [], relativeTo: nil, bookmarkDataIsStale: &stale) {
+            if let url = try? URL(resolvingBookmarkData: data, options: mounting ? [] : [.withoutMounting, .withoutUI],
+                                  relativeTo: nil, bookmarkDataIsStale: &stale) {
                 return (url, stale)
             }
         }

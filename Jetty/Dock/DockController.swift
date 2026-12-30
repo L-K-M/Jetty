@@ -487,6 +487,7 @@ final class DockController {
     // MARK: Interactions
 
     private func wireModelCallbacks() {
+        model.onFindMovedItem = { [weak self] id in self?.store.locatedURL(forItemID: id) }
         model.onOpenTile = { [weak self] tile in self?.open(tile) }
         model.onDropFiles = { [weak self] tile, urls in self?.handleDrop(urls, on: tile) }
         model.onDropHover = { [weak self] tile, targeted in self?.handleDropHover(over: tile, targeted: targeted) }
@@ -1054,9 +1055,7 @@ final class DockController {
     private func handleDrop(_ urls: [URL], on tile: DockTile) {
         switch tile.kind {
         case .application:
-            if let appURL = tile.url ?? tile.bundleIdentifier.flatMap({ NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }) {
-                AppLauncher.open(urls, withApplicationAt: appURL)
-            }
+            if let appURL = appURL(for: tile) { AppLauncher.open(urls, withApplicationAt: appURL) }
         case .trash:
             dropOnTrash(urls)
         default:

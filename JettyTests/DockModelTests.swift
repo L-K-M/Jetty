@@ -63,6 +63,29 @@ final class DockModelTests: XCTestCase {
         }
     }
 
+    /// The click finds a moved folder by its bookmark, so the icon has to as well.
+    func testAMovedFolderKeepsItsIcon() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("JettyMoved-\(UUID().uuidString)", isDirectory: true)
+        let stored = root.appendingPathComponent("Reports", isDirectory: true)
+        let moved = root.appendingPathComponent("Archive", isDirectory: true)
+        try FileManager.default.createDirectory(at: stored, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = DockStore(fileURL: root.appendingPathComponent("dock.json"), debounce: 0)
+        store.setItems([DockItem(kind: .folder, displayName: "Reports",
+                                 bookmark: BookmarkResolver.bookmark(for: stored), url: stored)])
+        try FileManager.default.moveItem(at: stored, to: moved)
+
+        let model = DockModel()
+        model.onFindMovedItem = { store.locatedURL(forItemID: $0) }
+        model.rebuild(pinned: store.items, running: [], showRunningApps: false)
+
+        func picture(_ image: NSImage?) throws -> Data { try XCTUnwrap(image?.tiffRepresentation) }
+        let shown = try picture(model.tiles.first?.icon)
+        XCTAssertEqual(shown, try picture(NSWorkspace.shared.icon(forFile: moved.path)))
+        XCTAssertNotEqual(shown, try picture(NSWorkspace.shared.icon(forFile: stored.path)))
+    }
+
     func testTrashResolverPlan() {
         // A definitive probe always wins (Full Disk Access present).
         XCTAssertEqual(TrashStateResolver.plan(probe: .full, finderAutomationGranted: false),

@@ -89,6 +89,12 @@ final class DockStore: ObservableObject {
         return url
     }
 
+    /// Where an item is now, for its icon. Unlike `resolvedURL`, this neither mounts
+    /// anything nor changes the stored item.
+    func locatedURL(forItemID id: UUID) -> URL? {
+        document.items.first { $0.id == id }.flatMap { BookmarkResolver.resolve($0, mounting: false)?.url }
+    }
+
     // MARK: Mutations
 
     func setItems(_ items: [DockItem]) {

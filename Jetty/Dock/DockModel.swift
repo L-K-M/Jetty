@@ -74,6 +74,9 @@ final class DockModel: ObservableObject {
         objectWillChange.send()
     }
 
+    /// Where a pinned item is now, by its bookmark. Wired by the DockController.
+    var onFindMovedItem: ((_ itemID: UUID) -> URL?)?
+
     // Interaction callbacks, wired by the DockController.
     var onOpenTile: ((DockTile) -> Void)?
     var onDropFiles: ((DockTile, [URL]) -> Void)?
@@ -225,7 +228,7 @@ final class DockModel: ObservableObject {
         var image: NSImage?
         switch tile.kind {
         case .application, .file, .folder, .url:
-            if let url = tile.url ?? appURL(forBundleID: tile.bundleIdentifier) {
+            if let url = currentURL(for: tile) {
                 // Rungs 2 and 3, from PictKit: an icon the user set in Pict (or Zap,
                 // or Top Drawer), then the bundle's own un-masked artwork. A miss
                 // returns nil and warms in the background, so this stays a
@@ -258,6 +261,15 @@ final class DockModel: ObservableObject {
         }
         if let image { iconCache.insert(image, for: cacheKey, now: now) }
         return image
+    }
+
+    /// What a tile stands for on disk. If nothing is left at the stored path, the item
+    /// was probably moved, and its bookmark can find it.
+    private func currentURL(for tile: DockTile) -> URL? {
+        guard let stored = tile.url else { return appURL(forBundleID: tile.bundleIdentifier) }
+        guard stored.isFileURL, let id = tile.itemID,
+              !FileManager.default.fileExists(atPath: stored.path) else { return stored }
+        return onFindMovedItem?(id) ?? stored
     }
 
     /// How the shared store knows this tile.
